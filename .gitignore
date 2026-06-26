@@ -13,3 +13,5 @@ Sprites/
 
 # Generated DawnLike contact sheets (selection aid; regenerate with `npm run dawnlike:contact`)
 tools/dawnlike/contact/
+# Generated pack review page (regenerate with `npm run build:dawnlike`; embeds sprite bytes)
+tools/dawnlike/review.html

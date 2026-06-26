@@ -28,10 +28,16 @@ Outputs (committed): `src/packs/dawnlike.manifest.json` (the searchable schema) 
 These are the **only** valid values — they come from `src/pack.ts`, and the build **fails** on
 anything else (so typos can't ship).
 
-- **Archetype** — set **once per sheet** (the high-weight match tag):
+- **Archetype** — set **once per sheet** (the highest-weight match tag, ×10):
   `humanoid · beast · undead · construct · ooze · dragon · insectoid · demon · elemental · plant · vermin · aberration · fey`
+- **Species (subtype)** — per tile, optional, the IDENTITY within an archetype (×5, above
+  descriptors): `goblin · orc · kobold · ogre · skeleton · wraith · wolf · drake · spider …` — the
+  full list is `SUBTYPES` in `src/pack.ts`. Goes in the tile's `tags` array, **first** (after the
+  archetype is implied by the block). This is what makes a goblin resolve to a goblin and not a
+  `fanged` orc. Partial coverage is fine — an untagged species falls back to archetype matching.
 - **Size** — per tile: `tiny · small · medium · large · huge`
-- **Descriptors** — per tile, 0–3: `armored · winged · horned · robed · skeletal · fanged · tentacled · fiery · icy · spectral · aquatic · clawed · scaled · furred · multi_eyed`
+- **Descriptors** — per tile, 0–3, the VARIANT within a species (×1): `armored · winged · horned ·
+  robed · skeletal · fanged · tentacled · fiery · icy · spectral · aquatic · clawed · scaled · furred · multi_eyed`
 
 ## Step by step
 
@@ -47,9 +53,11 @@ anything else (so typos can't ship).
 
 3. **Add a line per tile you want:**
    ```js
-   { col: 3, row: 2, tags: ['skeletal', 'armored'], size: 'medium', name: 'skeleton warrior' }
+   { col: 3, row: 2, tags: ['skeleton', 'armored'], size: 'medium', name: 'skeleton warrior' }
    ```
-   - `tags` — only **descriptors** that clearly apply. None? `tags: []`.
+   - `tags` — the **species** first (if the creature has one — `goblin`, `skeleton`, `wolf`…),
+     then any **descriptors** that clearly apply. Species pins identity; descriptors pick the
+     variant. None of either? `tags: []`.
    - `size` — your read of scale (most humanoids `medium`, rats `small`, dragons `large`/`huge`).
    - `name` — free text, for the searchable manifest only (not used for matching).
 
@@ -64,15 +72,27 @@ anything else (so typos can't ship).
    Off-vocab tag/size or a bad coordinate **fails** the build with the offending entry. Thin
    archetype coverage and blank tiles just **warn** (so you can author incrementally).
 
-6. **Review** `src/packs/dawnlike.manifest.json` (it's plain JSON — grep/jq it, or eyeball it).
+6. **Review** the build outputs:
+   - **`tools/dawnlike/review.html`** — open in a browser: every sprite at 4× next to its
+     resolver tags (`archetype · descriptors · size`) and source `[col,row]`, grouped by
+     archetype, with a coverage strip up top (zero-sprite vocab values flagged red). This is the
+     fastest way to verify a tag matches its art — if a sprite looks wrong, the `[col,row]` tells
+     you exactly what to fix in `picks.mjs`.
+   - `src/packs/dawnlike.manifest.json` — plain JSON (grep/jq it). The build also prints a
+     one-line coverage report (archetypes/descriptors/sizes with no sprite).
+
    Tweak `picks.mjs`, rebuild. Run `npm test` — `tests/dawnlike.test.ts` checks the pack stays
    well-formed.
 
 ## How matching works (so you don't over-tag)
 
-Archetype carries the match (**weight 10**); descriptors only nudge **within** an archetype (an
-`armored` humanoid beats a plain one); size is a weak tie-breaker. So a clean archetype + one good
-descriptor beats five fuzzy ones. Unknown tags simply don't match — they never break anything.
+Three weighted tiers, coarse→fine: **archetype ×10 ≫ species ×5 ≫ descriptor ×1** (size scores as
+a descriptor). Archetype carries the body plan; **species** pins identity (a `goblin`-tagged mob
+beats an `orc` even when they share `fanged`); descriptors only nudge **within** a species (an
+`armored` orc beats a plain one). The species weight is set above any realistic pile of shared
+descriptors, so you don't need to over-tag — a clean archetype + species + one good descriptor is
+plenty. Unknown tags simply don't match — they never break anything, which is why a species the
+pack hasn't covered yet just falls back to archetype matching.
 
 ## Going live
 

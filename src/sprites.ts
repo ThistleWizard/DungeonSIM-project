@@ -16,11 +16,18 @@
  */
 import _ from 'lodash';
 import type { Dungeon } from './schema.js';
-import { ARCHETYPES, type SpriteEntry, type SpritePack } from './pack.js';
+import { ARCHETYPES, SUBTYPES, type SpriteEntry, type SpritePack } from './pack.js';
 
 const ARCHETYPE_SET: ReadonlySet<string> = new Set(ARCHETYPES);
-/** Archetype (body-plan) tags dominate; descriptors only refine within a body plan. */
+const SUBTYPE_SET: ReadonlySet<string> = new Set(SUBTYPES);
+/**
+ * Three weighted tiers, coarse→fine. Archetype (body plan) dominates; a subtype (species, e.g.
+ * goblin vs orc within `humanoid`) out-scores any realistic pile of shared descriptors so an
+ * exact species match wins without ever crossing body plans; descriptors only refine the variant.
+ * SUBTYPE_WEIGHT > max plausible descriptor sum (a mob emits ~2-3 descriptors) and < ARCHETYPE.
+ */
 const ARCHETYPE_WEIGHT = 10;
+const SUBTYPE_WEIGHT = 5;
 const DESCRIPTOR_WEIGHT = 1;
 
 /**
@@ -37,15 +44,17 @@ export function hashId(s: string): number {
 }
 
 /**
- * Weighted overlap of a mob's tags against one pack sprite. Archetype matches are worth far more
- * than descriptor matches, so a sprite sharing the body plan always beats one that only shares a
- * descriptor. Unknown/free tags simply don't intersect → contribute 0 (never break matching).
+ * Weighted overlap of a mob's tags against one pack sprite. Archetype ≫ subtype ≫ descriptor, so
+ * a sprite sharing the body plan always beats one that only shares a species, which in turn beats
+ * one that only shares a descriptor. Unknown/free tags simply don't intersect → contribute 0
+ * (never break matching), which is why an unlisted species degrades gracefully to archetype match.
  */
 export function scoreSprite(tags: string[], sprite: SpriteEntry): number {
   const want = new Set(tags);
   let score = 0;
   for (const t of new Set(sprite.tags)) {
-    if (want.has(t)) score += ARCHETYPE_SET.has(t) ? ARCHETYPE_WEIGHT : DESCRIPTOR_WEIGHT;
+    if (!want.has(t)) continue;
+    score += ARCHETYPE_SET.has(t) ? ARCHETYPE_WEIGHT : SUBTYPE_SET.has(t) ? SUBTYPE_WEIGHT : DESCRIPTOR_WEIGHT;
   }
   return score;
 }

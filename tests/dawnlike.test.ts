@@ -7,11 +7,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { resolveMobSprite, spriteRefToSrc } from '../src/sprites.js';
-import { ARCHETYPES, SIZES, DESCRIPTORS } from '../src/pack.js';
+import { ARCHETYPES, SIZES, DESCRIPTORS, SUBTYPES } from '../src/pack.js';
 import { dawnlikeCharacterPack as pack } from '../src/packs/dawnlike.js';
 
 const ARCHES = new Set<string>(ARCHETYPES);
-const NON_ARCHETYPE = new Set<string>([...SIZES, ...DESCRIPTORS]);
+const NON_ARCHETYPE = new Set<string>([...SIZES, ...DESCRIPTORS, ...SUBTYPES]);
 const SEEDED = ['undead', 'vermin', 'ooze']; // committed example picks
 
 const bestiary = (tags: string[]) => ({ goblin: { sprite_fragment: 'x', hp_base: 5, defense: 10, tags } }) as any;
@@ -27,7 +27,7 @@ describe('dawnlike generated pack', () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it('tags are in-vocab: first is an archetype, the rest are sizes/descriptors', () => {
+  it('tags are in-vocab: first is an archetype, the rest are species/sizes/descriptors', () => {
     for (const s of pack.sprites) {
       expect(ARCHES.has(s.tags[0])).toBe(true);
       for (const t of s.tags.slice(1)) expect(NON_ARCHETYPE.has(t)).toBe(true);

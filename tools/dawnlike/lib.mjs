@@ -55,6 +55,7 @@ export function loadVocab() {
     archetypes: new Set(grab('ARCHETYPES')),
     sizes: new Set(grab('SIZES')),
     descriptors: new Set(grab('DESCRIPTORS')),
+    subtypes: new Set(grab('SUBTYPES')),
   };
 }
 

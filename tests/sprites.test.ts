@@ -42,6 +42,24 @@ describe('scoreSprite', () => {
       scoreSprite(['humanoid'], { id: 'x', tags: ['humanoid'], src: '' }),
     );
   });
+
+  it('weights a species (subtype) match between archetype and descriptor', () => {
+    const want = ['humanoid', 'goblin'];
+    const archOnly = scoreSprite(want, { id: 'a', tags: ['humanoid'], src: '' });
+    const species = scoreSprite(want, { id: 'b', tags: ['humanoid', 'goblin'], src: '' });
+    const descOnly = scoreSprite(['humanoid', 'armored'], { id: 'c', tags: ['humanoid', 'armored'], src: '' });
+    expect(species).toBeGreaterThan(archOnly); // species adds on top of body plan
+    expect(species - archOnly).toBeGreaterThan(descOnly - archOnly); // ...and more than a descriptor does
+  });
+
+  it('a species match beats a pile of shared descriptors (the goblin-not-orc fix)', () => {
+    // A goblin emitting humanoid+goblin+small+fanged must pick the goblin sprite, NOT an orc that
+    // happens to share `fanged` — even if the orc shares an extra descriptor too.
+    const want = ['humanoid', 'goblin', 'small', 'fanged'];
+    const goblin = scoreSprite(want, { id: 'g', tags: ['humanoid', 'goblin', 'small'], src: '' });
+    const orc = scoreSprite(want, { id: 'o', tags: ['humanoid', 'orc', 'fanged', 'armored'], src: '' });
+    expect(goblin).toBeGreaterThan(orc);
+  });
 });
 
 describe('resolveMobSprite (default pack)', () => {
@@ -70,6 +88,23 @@ describe('resolveMobSprite (default pack)', () => {
     expect(resolveMobSprite(a.combat.mobs[0], a.bestiary, DEFAULT_PACK)).toBe(
       resolveMobSprite(b.combat.mobs[0], b.bestiary, DEFAULT_PACK),
     );
+  });
+
+  it('resolves to the right species, not a descriptor-colliding sibling', () => {
+    // The motivating case: goblins and orcs are both `humanoid`; without the species tier a
+    // goblin emitting `fanged` could resolve to a `fanged` orc. With it, species wins.
+    const pack: SpritePack = {
+      id: 'p',
+      name: 'p',
+      sprites: [
+        { id: 'goblin_a', tags: ['humanoid', 'goblin', 'small'], src: 'G' },
+        { id: 'orc_a', tags: ['humanoid', 'orc', 'fanged', 'medium'], src: 'O' },
+      ],
+    };
+    const d = dungeon({ goblin: { tags: ['humanoid', 'goblin', 'small', 'fanged'] } }, [
+      { id: 'goblin_1', type: 'goblin' },
+    ]);
+    expect(resolveMobSprite(d.combat.mobs[0], d.bestiary, pack)).toBe('pack:goblin_a');
   });
 
   it('falls back to a category-generic when nothing scores, else null', () => {

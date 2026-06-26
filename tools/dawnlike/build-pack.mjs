@@ -14,7 +14,10 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import picks from './picks.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 import {
   REPO,
   loadVocab,
@@ -63,8 +66,14 @@ for (const block of picks) {
       continue;
     }
     // Validate vocab for characters (the matched category). Other categories use free tags.
+    // A character tag may be a descriptor OR a species subtype (different resolver weights, one
+    // flat `tags` array — same shape the model emits).
     if (category === 'character') {
-      for (const t of tags) if (!vocab.descriptors.has(t)) errors.push(`${where}: unknown descriptor "${t}"`);
+      for (const t of tags) {
+        if (!vocab.descriptors.has(t) && !vocab.subtypes.has(t)) {
+          errors.push(`${where}: unknown tag "${t}" (not a DESCRIPTOR or SUBTYPE in src/pack.ts)`);
+        }
+      }
       if (size !== undefined && !vocab.sizes.has(size)) errors.push(`${where}: unknown size "${size}"`);
     }
     const id = `${sheetBase(sheet)}_${col}_${row}`;
@@ -148,7 +157,108 @@ const body =
 
 fs.writeFileSync(path.join(OUT_DIR, 'dawnlike.ts'), header + '\n' + body);
 
+// ── Coverage report: which controlled-vocab values currently have NO sprite ────────────────
+// Archetypes/descriptors/sizes SHOULD be fully covered → missing ones are flagged. Subtypes are
+// intentionally partial (a species with no sprite degrades to archetype matching), so they're
+// reported as "covered" not "missing" — listing 60 unused species would be noise, not a gap.
+const charEntries = manifest.filter(m => m.category === 'character');
+const descriptorCount = Object.create(null);
+const subtypeCount = Object.create(null);
+const sizeCount = Object.create(null);
+for (const m of charEntries) {
+  for (const t of m.tags) {
+    if (vocab.subtypes.has(t)) subtypeCount[t] = (subtypeCount[t] ?? 0) + 1;
+    else descriptorCount[t] = (descriptorCount[t] ?? 0) + 1;
+  }
+  if (m.size) sizeCount[m.size] = (sizeCount[m.size] ?? 0) + 1;
+}
+const missingArch = [...vocab.archetypes].filter(a => !(archetypeTileCount[a] > 0));
+const missingDesc = [...vocab.descriptors].filter(d => !(descriptorCount[d] > 0));
+const missingSize = [...vocab.sizes].filter(s => !(sizeCount[s] > 0));
+const usedSubtypes = [...vocab.subtypes].filter(s => subtypeCount[s] > 0);
+
+// ── Visual review page: every sprite shown next to its resolver tags ────────────────────────
+const srcById = new Map(characterSprites.map(s => [s.id, s.src]));
+const esc = s => String(s).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const byArch = {};
+for (const m of charEntries) (byArch[m.archetype] ??= []).push(m);
+
+const covRow = (label, vocabSet, counts, missing) =>
+  `<div class=covrow><b>${label}</b> ` +
+  [...vocabSet]
+    .map(v => `<span class="chip${counts[v] ? '' : ' zero'}">${esc(v)}${counts[v] ? `·${counts[v]}` : '·0'}</span>`)
+    .join('') +
+  (missing.length ? `<div class=miss>missing: ${missing.map(esc).join(', ') || 'none'}</div>` : '');
+
+const archCounts = Object.fromEntries([...vocab.archetypes].map(a => [a, archetypeTileCount[a] ?? 0]));
+
+// Subtypes: show only the species that ARE covered (partial coverage is expected, not a gap).
+const subtypeRow =
+  `<div class=covrow><b>species</b> ` +
+  (usedSubtypes.length
+    ? usedSubtypes.map(s => `<span class=chip>${esc(s)}·${subtypeCount[s]}</span>`).join('')
+    : '<span class=miss>none tagged yet</span>') +
+  `<div class=note>${usedSubtypes.length}/${vocab.subtypes.size} of the species vocab tagged — ` +
+  `unlisted species fall back to archetype matching (expected; add more as you tag).</div></div>`;
+
+const sections = Object.keys(byArch)
+  .sort()
+  .map(arch => {
+    const cards = byArch[arch]
+      .map(m => {
+        const resolverTags = [m.archetype, ...m.tags, ...(m.size ? [m.size] : [])];
+        const img = srcById.get(m.id);
+        return (
+          `<div class=card>` +
+          `<img src="${img}" alt="${esc(m.name)}">` +
+          `<div class=name>${esc(m.name || '(unnamed)')}</div>` +
+          `<div class=tags>${resolverTags.map(esc).join(' · ')}</div>` +
+          `<div class=meta>${esc(sheetBase(m.sheet))} [${m.col},${m.row}]</div>` +
+          `</div>`
+        );
+      })
+      .join('');
+    return `<h2>${esc(arch)} <span class=ct>(${byArch[arch].length})</span></h2><div class=grid>${cards}</div>`;
+  })
+  .join('\n');
+
+const reviewHtml = `<!doctype html><meta charset=utf8><title>DawnLike pack review</title>
+<style>
+ body{background:#1a1a2e;color:#e8e0c8;font:13px ui-monospace,monospace;margin:16px}
+ h1{font-size:18px} h2{margin:26px 0 8px;text-transform:capitalize;border-bottom:1px solid #444;padding-bottom:4px}
+ .ct{color:#888;font-weight:normal;font-size:13px}
+ .grid{display:flex;flex-wrap:wrap;gap:10px}
+ .card{background:#0f0f1e;border:1px solid #333;border-radius:4px;padding:8px;width:128px;text-align:center}
+ .card img{width:64px;height:64px;image-rendering:pixelated;background:#000;border:1px solid #222}
+ .name{font-weight:bold;margin-top:6px}
+ .tags{color:#8cd0ff;font-size:11px;margin-top:3px;line-height:1.4}
+ .meta{color:#777;font-size:10px;margin-top:3px}
+ .cov{background:#0f0f1e;border:1px solid #333;border-radius:4px;padding:12px;margin:12px 0 8px}
+ .covrow{margin:6px 0} .chip{display:inline-block;margin:2px 4px;padding:1px 6px;background:#222;border-radius:3px}
+ .chip.zero{background:#3a1414;color:#ff8080} .miss{color:#ff8080;font-size:11px;margin:4px 0 0}
+ .note{color:#888;font-size:11px;margin:4px 0 0}
+</style>
+<h1>DawnLike pack review — ${characterSprites.length} sprites</h1>
+<p>Each sprite shown with its <b>resolver tags</b> (archetype · species · descriptors · size) and source tile. Red = vocab value with no sprite.</p>
+<div class=cov>
+${covRow('archetypes', vocab.archetypes, archCounts, missingArch)}
+${subtypeRow}
+${covRow('descriptors', vocab.descriptors, descriptorCount, missingDesc)}
+${covRow('sizes', vocab.sizes, sizeCount, missingSize)}
+</div>
+${sections}
+`;
+fs.writeFileSync(path.join(HERE, 'review.html'), reviewHtml);
+
 if (warns.length) console.warn('[build:dawnlike] notes:\n  ' + warns.join('\n  '));
+console.log(
+  '[build:dawnlike] coverage — ' +
+    `archetypes missing: ${missingArch.length ? missingArch.join(', ') : 'none'}; ` +
+    `descriptors missing: ${missingDesc.length ? missingDesc.join(', ') : 'none'}; ` +
+    `sizes missing: ${missingSize.length ? missingSize.join(', ') : 'none'}; ` +
+    `species tagged: ${usedSubtypes.length}/${vocab.subtypes.size}`,
+);
+console.log('[build:dawnlike] review page → tools/dawnlike/review.html');
 console.log(
   `[build:dawnlike] ${characterSprites.length} character sprites, ${manifest.length} manifest entries → src/packs/dawnlike.{ts,manifest.json}`,
 );
