@@ -30,6 +30,7 @@ import { bootstrapDisplay } from './display.js';
 import { embedFooter, renderFooter } from './footer.js';
 import { resolveSprites } from './sprites.js';
 import { DEFAULT_PACK, type SpritePack } from './pack.js';
+import { dawnlikeCharacterPack } from './packs/dawnlike.js';
 
 /** Shape of a Tavern Helper prompt injection (subset of its InjectionPrompt we use). */
 export interface InjectPrompt {
@@ -291,14 +292,14 @@ function bootstrap(): void {
         MESSAGE_SWIPED: te.MESSAGE_SWIPED ?? 'message_swiped',
         MESSAGE_DELETED: te.MESSAGE_DELETED ?? 'message_deleted',
       },
-      pack: DEFAULT_PACK,
+      pack: dawnlikeCharacterPack,
       warn,
     });
     // M6+: register the player-facing view commands (/map, /character, /inventory).
     bootstrapCommands(store, warn);
     // M8: mount the live Gold Box display panel and refresh it on every state change/rewind.
     // M7: the panel's viewport fills its sprite slot from the same pack the runtime locks against.
-    const refreshDisplay = bootstrapDisplay(store, DEFAULT_PACK, warn);
+    const refreshDisplay = bootstrapDisplay(store, dawnlikeCharacterPack, warn);
     if (refreshDisplay) runtime.onRefresh(refreshDisplay);
     console.info(
       '[DungeonState] runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel).',
