@@ -50,8 +50,11 @@ for (const sub of subdirs) {
     const base = sheetBase(rel);
     const big = drawGrid(upscale(png, SCALE));
     const outName = `${base}.png`;
-    fs.writeFileSync(path.join(OUT, outName), PNG.sync.write(big));
-    sections.push({ rel, base, cols, rows, outName, w: png.width * SCALE });
+    const buf = PNG.sync.write(big);
+    fs.writeFileSync(path.join(OUT, outName), buf);
+    // Inline as a data-URI too, so index.html is self-contained (openable when sent remotely).
+    const dataUri = `data:image/png;base64,${buf.toString('base64')}`;
+    sections.push({ rel, base, cols, rows, dataUri, w: png.width * SCALE });
     console.log(`[contact] ${rel}  ${cols}x${rows} → contact/${outName}`);
   }
 }
@@ -76,7 +79,7 @@ ${sections
     for (let r = 0; r < s.rows; r++) for (let c = 0; c < s.cols; c++) cells.push(`<div class=cell>${c},${r}</div>`);
     return `<h2>${s.rel} <span class=hint>(${s.cols}×${s.rows})</span></h2>
 <div class=sheet style="width:${s.w}px">
-  <img src="${s.outName}" width="${s.w}">
+  <img src="${s.dataUri}" width="${s.w}">
   <div class=grid style="grid-template-columns:repeat(${s.cols},${TS}px);grid-template-rows:repeat(${s.rows},${TS}px)">${cells.join('')}</div>
 </div>`;
   })

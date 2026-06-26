@@ -39,12 +39,34 @@ export default [
     { col: 0, row: 0, tags: ['armored'], size: 'medium', name: 'warrior' },
     { col: 0, row: 2, tags: ['robed'], size: 'medium', name: 'mage' },
     { col: 0, row: 4, tags: ['armored'], size: 'medium', name: 'plate knight' },
-    { col: 0, row: 5, tags: [], size: 'medium', name: 'adventurer' },
+    // Humanoid0 rows 5-6 — elves. Row 5 cols 4-6 armored; [5,6] is the elven king.
+    { col: 0, row: 5, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 1, row: 5, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 2, row: 5, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 3, row: 5, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 4, row: 5, tags: ['elf', 'armored'], size: 'medium', name: 'elf' },
+    { col: 5, row: 5, tags: ['elf', 'armored'], size: 'medium', name: 'elf' },
+    { col: 6, row: 5, tags: ['elf', 'armored'], size: 'medium', name: 'elf' },
+    { col: 0, row: 6, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 1, row: 6, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 2, row: 6, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 3, row: 6, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 4, row: 6, tags: ['elf'], size: 'medium', name: 'elf' },
+    { col: 5, row: 6, tags: ['elf'], size: 'medium', name: 'elven king' },
   ] },
 
   // Player0 mined for humanoid ENEMIES (goblins/orcs up top of the bottom block, kobolds below).
   // VERIFY rows against index.html — Player0 has blank rows, so the labels are the source of truth.
   { sheet: 'Characters/Player0.png', category: 'character', archetype: 'humanoid', tiles: [
+    // Player0 row 11 — dwarves (gnomish-mines faction roster). Armored except [0,11] and [7,11].
+    { col: 0, row: 11, tags: ['dwarf'], size: 'medium', name: 'dwarf' },
+    { col: 1, row: 11, tags: ['dwarf', 'armored'], size: 'medium', name: 'dwarf' },
+    { col: 2, row: 11, tags: ['dwarf', 'armored'], size: 'medium', name: 'dwarf king' },
+    { col: 3, row: 11, tags: ['dwarf', 'armored'], size: 'medium', name: 'dwarf miner' },
+    { col: 4, row: 11, tags: ['dwarf', 'armored'], size: 'medium', name: 'dwarf' },
+    { col: 5, row: 11, tags: ['dwarf', 'armored'], size: 'medium', name: 'dwarf' },
+    { col: 6, row: 11, tags: ['dwarf', 'robed'], size: 'medium', name: 'dwarf shaman' },
+    { col: 7, row: 11, tags: ['dwarf'], size: 'medium', name: 'dwarf blacksmith' },
     { col: 0, row: 12, tags: ['orc'], size: 'medium', name: 'orc' },
     { col: 1, row: 12, tags: ['orc', 'armored'], size: 'medium', name: 'orc' },
     { col: 2, row: 12, tags: ['orc', 'fanged'], size: 'large', name: 'orc warrior' },
@@ -72,8 +94,14 @@ export default [
   // 'goblin'] reliably lands on a goblin instead of an orc. Add the species first, then descriptors.
   { sheet: 'Characters/Undead0.png', category: 'character', archetype: 'humanoid', tiles: [
     { col: 2, row: 0, tags: ['goblin'], size: 'small', name: 'goblin' },
+    { col: 1, row: 0, tags: ['goblin'], size: 'small', name: 'goblin' },
+    { col: 3, row: 0, tags: ['goblin'], size: 'small', name: 'goblin' },
+    { col: 5, row: 0, tags: ['goblin'], size: 'small', name: 'goblin' },
     { col: 4, row: 0, tags: ['hobgoblin', 'armored'], size: 'medium', name: 'hobgoblin' },
     { col: 6, row: 0, tags: ['ogre', 'fanged'], size: 'large', name: 'ogre' },
+    // Undead0 row 9 — gnolls.
+    { col: 0, row: 9, tags: ['gnoll'], size: 'medium', name: 'gnoll' },
+    { col: 1, row: 9, tags: ['gnoll'], size: 'small', name: 'gnoll' },
   ] },
   // Undead0 [0,0] reads as a small demon, not a goblin.
   { sheet: 'Characters/Undead0.png', category: 'character', archetype: 'demon', tiles: [
@@ -100,15 +128,15 @@ export default [
     { col: 4, row: 0, tags: ['winged', 'scaled'], size: 'large', name: 'green dragon' },
     { col: 0, row: 2, tags: ['scaled'], size: 'large', name: 'black dragon' },
     { col: 3, row: 3, tags: ['winged', 'scaled', 'fiery'], size: 'large', name: 'red dragon' },
-    { col: 0, row: 4, tags: ['scaled'], size: 'medium', name: 'serpent' },
-    { col: 0, row: 8, tags: ['scaled', 'clawed'], size: 'medium', name: 'lizard' },
+    { col: 0, row: 4, tags: ['serpent', 'scaled'], size: 'medium', name: 'serpent' },
+    { col: 0, row: 8, tags: ['lizard', 'scaled', 'clawed'], size: 'medium', name: 'lizard' },
   ] },
 
   { sheet: 'Characters/Quadraped0.png', category: 'character', archetype: 'beast', tiles: [
-    { col: 0, row: 0, tags: ['furred'], size: 'medium', name: 'bear' },
+    { col: 0, row: 0, tags: ['bear', 'furred'], size: 'medium', name: 'bear' },
     { col: 0, row: 1, tags: ['furred'], size: 'large', name: 'cow' },
-    { col: 0, row: 2, tags: ['furred', 'fanged'], size: 'medium', name: 'wolf' },
-    { col: 6, row: 1, tags: ['furred'], size: 'medium', name: 'horse' },
+    { col: 0, row: 2, tags: ['wolf', 'furred', 'fanged'], size: 'medium', name: 'wolf' },
+    { col: 6, row: 1, tags: ['horse', 'furred'], size: 'medium', name: 'horse' },
   ] },
 
   // SEEDED EXAMPLE: vermin from Rodent0.
@@ -116,6 +144,11 @@ export default [
     { col: 0, row: 0, tags: ['furred'], size: 'small', name: 'squirrel' },
     { col: 4, row: 0, tags: ['furred'], size: 'small', name: 'rat' },
     { col: 3, row: 0, tags: ['furred'], size: 'small', name: 'rabbit' },
+    // Rodent0 row 1 — rats (and a mouse).
+    { col: 0, row: 1, tags: ['furred'], size: 'tiny', name: 'mouse' },
+    { col: 1, row: 1, tags: ['rat', 'furred'], size: 'small', name: 'rat' },
+    { col: 2, row: 1, tags: ['rat', 'furred'], size: 'small', name: 'rat' },
+    { col: 3, row: 1, tags: ['rat', 'furred'], size: 'small', name: 'rat' },
   ] },
 
   { sheet: 'Characters/Pest0.png', category: 'character', archetype: 'insectoid', tiles: [
@@ -130,22 +163,29 @@ export default [
     { col: 0, row: 0, tags: [], size: 'medium', name: 'green ooze' },
     { col: 3, row: 0, tags: [], size: 'medium', name: 'ooze' },
     { col: 4, row: 0, tags: ['fiery'], size: 'medium', name: 'magma ooze' },
-    { col: 0, row: 3, tags: [], size: 'small', name: 'slime' },
-    { col: 2, row: 3, tags: ['fiery'], size: 'small', name: 'fire slime' },
+    { col: 0, row: 3, tags: ['slime'], size: 'small', name: 'slime' },
+    { col: 2, row: 3, tags: ['slime', 'fiery'], size: 'small', name: 'fire slime' },
   ] },
   { sheet: 'Characters/Elemental0.png', category: 'character', archetype: 'elemental', tiles: [
-    { col: 4, row: 0, tags: ['fiery'], size: 'medium', name: 'fire elemental' },
     { col: 4, row: 1, tags: ['icy'], size: 'medium', name: 'ice elemental' },
     { col: 1, row: 2, tags: ['fiery'], size: 'medium', name: 'fire vortex' },
     { col: 3, row: 2, tags: ['spectral'], size: 'medium', name: 'shadow vortex' },
     { col: 0, row: 3, tags: ['icy'], size: 'medium', name: 'ice spirit' },
   ] },
+  // Elemental0 golems → construct (fills the previously-empty construct archetype). [4,0] was
+  // tagged 'fire elemental' but reads as a golem; elemental keeps its vortexes/spirit + ice elemental.
+  { sheet: 'Characters/Elemental0.png', category: 'character', archetype: 'construct', tiles: [
+    { col: 1, row: 1, tags: ['golem'], size: 'large', name: 'golem' },
+    { col: 4, row: 0, tags: ['golem'], size: 'large', name: 'golem' },
+    { col: 6, row: 0, tags: ['golem'], size: 'large', name: 'golem' },
+    { col: 3, row: 1, tags: ['golem'], size: 'large', name: 'golem' },
+  ] },
 
   { sheet: 'Characters/Plant0.png', category: 'character', archetype: 'plant', tiles: [
-    { col: 0, row: 0, tags: [], size: 'large', name: 'treant' },
-    { col: 0, row: 1, tags: [], size: 'large', name: 'pine treant' },
-    { col: 1, row: 6, tags: ['clawed'], size: 'medium', name: 'shambler' },
-    { col: 2, row: 6, tags: ['clawed'], size: 'medium', name: 'plant creature' },
+    { col: 0, row: 0, tags: ['treant'], size: 'large', name: 'treant' },
+    { col: 0, row: 1, tags: ['treant'], size: 'large', name: 'pine treant' },
+    { col: 1, row: 6, tags: ['shambler', 'clawed'], size: 'medium', name: 'shambler' },
+    { col: 2, row: 6, tags: ['shambler', 'clawed'], size: 'medium', name: 'plant creature' },
   ] },
 
   // Misc0's "golems" were misreads (see REVISIT.md — construct now has NO tile, needs a real golem).
@@ -174,15 +214,15 @@ export default [
   { sheet: 'Characters/Elemental0.png', category: 'character', archetype: 'aberration', tiles: [
     { col: 0, row: 5, tags: ['multi_eyed'], size: 'medium', name: 'gazer' },
     { col: 1, row: 5, tags: ['multi_eyed'], size: 'medium', name: 'floating eye' },
-    { col: 2, row: 5, tags: ['multi_eyed'], size: 'medium', name: 'beholder' },
+    { col: 2, row: 5, tags: ['beholder', 'multi_eyed'], size: 'medium', name: 'beholder' },
   ] },
   { sheet: 'Characters/Humanoid0.png', category: 'character', archetype: 'aberration', tiles: [
-    { col: 0, row: 26, tags: ['scaled'], size: 'medium', name: 'medusa' },
+    { col: 0, row: 26, tags: ['medusa', 'scaled'], size: 'medium', name: 'medusa' },
   ] },
   { sheet: 'Characters/Aquatic0.png', category: 'character', archetype: 'beast', tiles: [
-    { col: 0, row: 0, tags: ['aquatic'], size: 'small', name: 'fish' },
-    { col: 0, row: 1, tags: ['aquatic', 'fanged'], size: 'medium', name: 'shark' },
-    { col: 1, row: 1, tags: ['aquatic', 'fanged'], size: 'medium', name: 'shark' },
+    { col: 0, row: 0, tags: ['fish', 'aquatic'], size: 'small', name: 'fish' },
+    { col: 0, row: 1, tags: ['shark', 'aquatic', 'fanged'], size: 'medium', name: 'shark' },
+    { col: 1, row: 1, tags: ['shark', 'aquatic', 'fanged'], size: 'medium', name: 'shark' },
     { col: 0, row: 2, tags: ['aquatic', 'scaled'], size: 'medium', name: 'eel' },
     { col: 0, row: 3, tags: ['aquatic'], size: 'medium', name: 'seal' },
     { col: 2, row: 3, tags: ['aquatic'], size: 'medium', name: 'sea lion' },
@@ -190,8 +230,8 @@ export default [
 
   // `fey` has no dedicated sheet — borrow slender, recolour-friendly humanoid tiles for it.
   { sheet: 'Characters/Humanoid0.png', category: 'character', archetype: 'fey', tiles: [
-    { col: 0, row: 3, tags: [], size: 'small', name: 'sprite' },
-    { col: 2, row: 3, tags: [], size: 'small', name: 'pixie' },
+    { col: 0, row: 3, tags: ['sprite'], size: 'small', name: 'sprite' },
+    { col: 2, row: 3, tags: ['pixie'], size: 'small', name: 'pixie' },
   ] },
 
   // ── Items / Objects / Portraits → tagged catalogue only (not matched yet). Fill later. ────
