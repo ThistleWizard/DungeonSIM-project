@@ -36,9 +36,9 @@ export default [
 
   // Humanoid0 is a tall sheet: warriors/barbarians up top, robed mages mid, plate knights below.
   { sheet: 'Characters/Humanoid0.png', category: 'character', archetype: 'humanoid', tiles: [
-    { col: 0, row: 0, tags: ['armored'], size: 'medium', name: 'warrior' },
-    { col: 0, row: 2, tags: ['robed'], size: 'medium', name: 'mage' },
-    { col: 0, row: 4, tags: ['armored'], size: 'medium', name: 'plate knight' },
+    { col: 0, row: 0, tags: ['human', 'armored'], size: 'medium', name: 'warrior' },
+    { col: 0, row: 2, tags: ['human', 'robed'], size: 'medium', name: 'mage' },
+    { col: 0, row: 4, tags: ['human', 'armored'], size: 'medium', name: 'plate knight' },
     // Humanoid0 rows 5-6 — elves. Row 5 cols 4-6 armored; [5,6] is the elven king.
     { col: 0, row: 5, tags: ['elf'], size: 'medium', name: 'elf' },
     { col: 1, row: 5, tags: ['elf'], size: 'medium', name: 'elf' },
@@ -58,6 +58,23 @@ export default [
   // Player0 mined for humanoid ENEMIES (goblins/orcs up top of the bottom block, kobolds below).
   // VERIFY rows against index.html — Player0 has blank rows, so the labels are the source of truth.
   { sheet: 'Characters/Player0.png', category: 'character', archetype: 'humanoid', tiles: [
+    // Player0 rows 0-1 — halflings / small delvers (adventurers, bandits). [4,0] armored, [7,0] robed.
+    { col: 0, row: 0, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 1, row: 0, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 2, row: 0, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 3, row: 0, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 4, row: 0, tags: ['halfling', 'armored'], size: 'small', name: 'halfling' },
+    { col: 5, row: 0, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 6, row: 0, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 7, row: 0, tags: ['halfling', 'robed'], size: 'small', name: 'halfling' },
+    { col: 0, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 1, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 2, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 3, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 4, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 5, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 6, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
+    { col: 7, row: 1, tags: ['halfling'], size: 'small', name: 'halfling' },
     // Player0 row 11 — dwarves (gnomish-mines faction roster). Armored except [0,11] and [7,11].
     { col: 0, row: 11, tags: ['dwarf'], size: 'medium', name: 'dwarf' },
     { col: 1, row: 11, tags: ['dwarf', 'armored'], size: 'medium', name: 'dwarf' },

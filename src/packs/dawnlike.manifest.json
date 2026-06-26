@@ -8,6 +8,7 @@
     "archetype": "humanoid",
     "size": "medium",
     "tags": [
+      "human",
       "armored"
     ],
     "name": "warrior"
@@ -21,6 +22,7 @@
     "archetype": "humanoid",
     "size": "medium",
     "tags": [
+      "human",
       "robed"
     ],
     "name": "mage"
@@ -34,6 +36,7 @@
     "archetype": "humanoid",
     "size": "medium",
     "tags": [
+      "human",
       "armored"
     ],
     "name": "plate knight"
@@ -209,6 +212,216 @@
       "elf"
     ],
     "name": "elven king"
+  },
+  {
+    "id": "player0_0_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 0,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_1_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 1,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_2_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 2,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_3_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 3,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_4_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 4,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling",
+      "armored"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_5_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 5,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_6_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 6,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_7_0",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 7,
+    "row": 0,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling",
+      "robed"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_0_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 0,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_1_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 1,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_2_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 2,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_3_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 3,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_4_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 4,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_5_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 5,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_6_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 6,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
+  },
+  {
+    "id": "player0_7_1",
+    "category": "character",
+    "sheet": "Characters/Player0.png",
+    "col": 7,
+    "row": 1,
+    "archetype": "humanoid",
+    "size": "small",
+    "tags": [
+      "halfling"
+    ],
+    "name": "halfling"
   },
   {
     "id": "player0_0_11",
