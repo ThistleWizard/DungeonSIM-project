@@ -228,8 +228,11 @@ const reviewHtml = `<!doctype html><meta charset=utf8><title>DawnLike pack revie
  h1{font-size:18px} h2{margin:26px 0 8px;text-transform:capitalize;border-bottom:1px solid #444;padding-bottom:4px}
  .ct{color:#888;font-weight:normal;font-size:13px}
  .grid{display:flex;flex-wrap:wrap;gap:10px}
- .card{background:#0f0f1e;border:1px solid #333;border-radius:4px;padding:8px;width:128px;text-align:center}
- .card img{width:64px;height:64px;image-rendering:pixelated;background:#000;border:1px solid #222}
+ .card{background:#0f0f1e;border:1px solid #333;border-radius:4px;padding:8px;width:148px;text-align:center}
+ .card img{width:96px;height:96px;image-rendering:pixelated;border:1px solid #222;
+   background-color:#2a2a2a;
+   background-image:linear-gradient(45deg,#3c3c3c 25%,transparent 25%),linear-gradient(-45deg,#3c3c3c 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#3c3c3c 75%),linear-gradient(-45deg,transparent 75%,#3c3c3c 75%);
+   background-size:16px 16px;background-position:0 0,0 8px,8px -8px,-8px 0}
  .name{font-weight:bold;margin-top:6px}
  .tags{color:#8cd0ff;font-size:11px;margin-top:3px;line-height:1.4}
  .meta{color:#777;font-size:10px;margin-top:3px}

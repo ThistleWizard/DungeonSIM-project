@@ -58,8 +58,7 @@
     "archetype": "humanoid",
     "size": "medium",
     "tags": [
-      "orc",
-      "armored"
+      "orc"
     ],
     "name": "orc"
   },
@@ -115,7 +114,7 @@
     "size": "small",
     "tags": [
       "kobold",
-      "scaled"
+      "armored"
     ],
     "name": "kobold"
   },
@@ -142,26 +141,9 @@
     "archetype": "undead",
     "size": "medium",
     "tags": [
-      "skeleton",
-      "skeletal",
-      "armored"
+      "zombie"
     ],
-    "name": "armored skeleton"
-  },
-  {
-    "id": "undead0_0_3",
-    "category": "character",
-    "sheet": "Characters/Undead0.png",
-    "col": 0,
-    "row": 3,
-    "archetype": "undead",
-    "size": "medium",
-    "tags": [
-      "skeleton",
-      "armored",
-      "skeletal"
-    ],
-    "name": "death knight"
+    "name": "zombie"
   },
   {
     "id": "undead0_0_2",
@@ -172,11 +154,10 @@
     "archetype": "undead",
     "size": "medium",
     "tags": [
-      "wraith",
-      "spectral",
-      "robed"
+      "skeleton",
+      "skeletal"
     ],
-    "name": "wraith"
+    "name": "skeleton"
   },
   {
     "id": "undead0_6_2",
@@ -235,19 +216,6 @@
     "name": "reaper"
   },
   {
-    "id": "undead0_0_0",
-    "category": "character",
-    "sheet": "Characters/Undead0.png",
-    "col": 0,
-    "row": 0,
-    "archetype": "humanoid",
-    "size": "small",
-    "tags": [
-      "goblin"
-    ],
-    "name": "goblin"
-  },
-  {
     "id": "undead0_2_0",
     "category": "character",
     "sheet": "Characters/Undead0.png",
@@ -289,17 +257,32 @@
     "name": "ogre"
   },
   {
+    "id": "undead0_0_0",
+    "category": "character",
+    "sheet": "Characters/Undead0.png",
+    "col": 0,
+    "row": 0,
+    "archetype": "demon",
+    "size": "small",
+    "tags": [
+      "imp"
+    ],
+    "name": "imp"
+  },
+  {
     "id": "demon0_0_0",
     "category": "character",
     "sheet": "Characters/Demon0.png",
     "col": 0,
     "row": 0,
-    "archetype": "demon",
+    "archetype": "humanoid",
     "size": "large",
     "tags": [
+      "lizardfolk",
+      "scaled",
       "clawed"
     ],
-    "name": "demon brute"
+    "name": "lizardman"
   },
   {
     "id": "demon0_0_1",
@@ -358,14 +341,13 @@
     "sheet": "Characters/Reptile0.png",
     "col": 0,
     "row": 0,
-    "archetype": "dragon",
-    "size": "large",
+    "archetype": "beast",
+    "size": "medium",
     "tags": [
-      "winged",
-      "scaled",
+      "cat",
       "fiery"
     ],
-    "name": "red dragon"
+    "name": "hellcat"
   },
   {
     "id": "reptile0_4_0",
@@ -405,9 +387,9 @@
     "tags": [
       "winged",
       "scaled",
-      "icy"
+      "fiery"
     ],
-    "name": "frost dragon"
+    "name": "red dragon"
   },
   {
     "id": "reptile0_0_4",
@@ -458,10 +440,9 @@
     "archetype": "beast",
     "size": "large",
     "tags": [
-      "furred",
-      "icy"
+      "furred"
     ],
-    "name": "white bear"
+    "name": "cow"
   },
   {
     "id": "quadraped0_0_2",
@@ -501,7 +482,7 @@
     "tags": [
       "furred"
     ],
-    "name": "rat"
+    "name": "squirrel"
   },
   {
     "id": "rodent0_4_0",
@@ -525,10 +506,9 @@
     "archetype": "vermin",
     "size": "small",
     "tags": [
-      "icy",
       "furred"
     ],
-    "name": "frost rat"
+    "name": "rabbit"
   },
   {
     "id": "pest0_0_0",
@@ -550,9 +530,9 @@
     "archetype": "insectoid",
     "size": "small",
     "tags": [
-      "armored"
+      "spider"
     ],
-    "name": "beetle"
+    "name": "spider"
   },
   {
     "id": "pest0_0_4",
@@ -563,9 +543,9 @@
     "archetype": "insectoid",
     "size": "small",
     "tags": [
-      "clawed"
+      "ant"
     ],
-    "name": "spider"
+    "name": "ant"
   },
   {
     "id": "pest0_1_4",
@@ -576,9 +556,9 @@
     "archetype": "insectoid",
     "size": "small",
     "tags": [
-      "clawed"
+      "ant"
     ],
-    "name": "black spider"
+    "name": "black ant"
   },
   {
     "id": "slime0_0_0",
@@ -753,43 +733,18 @@
     "name": "plant creature"
   },
   {
-    "id": "misc0_0_1",
-    "category": "character",
-    "sheet": "Characters/Misc0.png",
-    "col": 0,
-    "row": 1,
-    "archetype": "construct",
-    "size": "large",
-    "tags": [
-      "armored"
-    ],
-    "name": "armored construct"
-  },
-  {
-    "id": "misc0_2_1",
-    "category": "character",
-    "sheet": "Characters/Misc0.png",
-    "col": 2,
-    "row": 1,
-    "archetype": "construct",
-    "size": "large",
-    "tags": [
-      "armored"
-    ],
-    "name": "steel golem"
-  },
-  {
     "id": "misc0_0_5",
     "category": "character",
     "sheet": "Characters/Misc0.png",
     "col": 0,
     "row": 5,
-    "archetype": "construct",
+    "archetype": "aberration",
     "size": "large",
     "tags": [
-      "armored"
+      "clawed",
+      "multi_eyed"
     ],
-    "name": "iron golem"
+    "name": "umber hulk"
   },
   {
     "id": "misc0_1_5",
@@ -797,12 +752,39 @@
     "sheet": "Characters/Misc0.png",
     "col": 1,
     "row": 5,
-    "archetype": "construct",
+    "archetype": "aberration",
+    "size": "large",
+    "tags": [
+      "clawed",
+      "multi_eyed"
+    ],
+    "name": "umber hulk"
+  },
+  {
+    "id": "misc0_2_1",
+    "category": "character",
+    "sheet": "Characters/Misc0.png",
+    "col": 2,
+    "row": 1,
+    "archetype": "demon",
+    "size": "large",
+    "tags": [
+      "winged"
+    ],
+    "name": "winged demon"
+  },
+  {
+    "id": "misc0_0_1",
+    "category": "character",
+    "sheet": "Characters/Misc0.png",
+    "col": 0,
+    "row": 1,
+    "archetype": "insectoid",
     "size": "large",
     "tags": [
       "armored"
     ],
-    "name": "stone golem"
+    "name": "bug creature"
   },
   {
     "id": "aquatic0_6_0",
@@ -831,34 +813,6 @@
       "aquatic"
     ],
     "name": "jellyfish"
-  },
-  {
-    "id": "aquatic0_0_3",
-    "category": "character",
-    "sheet": "Characters/Aquatic0.png",
-    "col": 0,
-    "row": 3,
-    "archetype": "aberration",
-    "size": "medium",
-    "tags": [
-      "tentacled",
-      "aquatic"
-    ],
-    "name": "squid horror"
-  },
-  {
-    "id": "aquatic0_2_3",
-    "category": "character",
-    "sheet": "Characters/Aquatic0.png",
-    "col": 2,
-    "row": 3,
-    "archetype": "aberration",
-    "size": "large",
-    "tags": [
-      "tentacled",
-      "aquatic"
-    ],
-    "name": "kraken"
   },
   {
     "id": "elemental0_0_5",
@@ -966,6 +920,32 @@
       "scaled"
     ],
     "name": "eel"
+  },
+  {
+    "id": "aquatic0_0_3",
+    "category": "character",
+    "sheet": "Characters/Aquatic0.png",
+    "col": 0,
+    "row": 3,
+    "archetype": "beast",
+    "size": "medium",
+    "tags": [
+      "aquatic"
+    ],
+    "name": "seal"
+  },
+  {
+    "id": "aquatic0_2_3",
+    "category": "character",
+    "sheet": "Characters/Aquatic0.png",
+    "col": 2,
+    "row": 3,
+    "archetype": "beast",
+    "size": "medium",
+    "tags": [
+      "aquatic"
+    ],
+    "name": "sea lion"
   },
   {
     "id": "humanoid0_0_3",

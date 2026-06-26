@@ -45,11 +45,11 @@ export default [
   // Player0 mined for humanoid ENEMIES (goblins/orcs up top of the bottom block, kobolds below).
   // VERIFY rows against index.html — Player0 has blank rows, so the labels are the source of truth.
   { sheet: 'Characters/Player0.png', category: 'character', archetype: 'humanoid', tiles: [
-    { col: 0, row: 12, tags: ['orc', 'armored'], size: 'medium', name: 'orc' },
+    { col: 0, row: 12, tags: ['orc'], size: 'medium', name: 'orc' },
     { col: 1, row: 12, tags: ['orc', 'armored'], size: 'medium', name: 'orc' },
     { col: 2, row: 12, tags: ['orc', 'fanged'], size: 'large', name: 'orc warrior' },
     { col: 0, row: 14, tags: ['kobold', 'scaled'], size: 'small', name: 'kobold' },
-    { col: 1, row: 14, tags: ['kobold', 'scaled'], size: 'small', name: 'kobold' },
+    { col: 1, row: 14, tags: ['kobold', 'armored'], size: 'small', name: 'kobold' },
   ] },
 
   // Undead0 — the real undead live in rows 1-8 (row 0 is goblinoids, split out below).
@@ -57,9 +57,9 @@ export default [
   // reaper (~row 8). VERIFY rows against index.html.
   { sheet: 'Characters/Undead0.png', category: 'character', archetype: 'undead', tiles: [
     { col: 0, row: 1, tags: ['skeleton', 'skeletal'], size: 'medium', name: 'skeleton' },
-    { col: 4, row: 1, tags: ['skeleton', 'skeletal', 'armored'], size: 'medium', name: 'armored skeleton' },
-    { col: 0, row: 3, tags: ['skeleton', 'armored', 'skeletal'], size: 'medium', name: 'death knight' },
-    { col: 0, row: 2, tags: ['wraith', 'spectral', 'robed'], size: 'medium', name: 'wraith' },
+    { col: 4, row: 1, tags: ['zombie'], size: 'medium', name: 'zombie' },
+    // Undead0 [0,3] removed — unreadable at sprite scale, couldn't ID. See REVISIT.md (wanted an armored undead / death-knight here).
+    { col: 0, row: 2, tags: ['skeleton', 'skeletal'], size: 'medium', name: 'skeleton' },
     { col: 6, row: 2, tags: ['lich', 'robed'], size: 'medium', name: 'lich king' },
     { col: 0, row: 4, tags: ['ghost', 'spectral'], size: 'medium', name: 'ghost' },
     { col: 3, row: 4, tags: ['ghost', 'spectral'], size: 'medium', name: 'shadow' },
@@ -71,14 +71,20 @@ export default [
   // tag is what pins identity (weight 5, above descriptors), so the model emitting tags:['humanoid',
   // 'goblin'] reliably lands on a goblin instead of an orc. Add the species first, then descriptors.
   { sheet: 'Characters/Undead0.png', category: 'character', archetype: 'humanoid', tiles: [
-    { col: 0, row: 0, tags: ['goblin'], size: 'small', name: 'goblin' },
     { col: 2, row: 0, tags: ['goblin'], size: 'small', name: 'goblin' },
     { col: 4, row: 0, tags: ['hobgoblin', 'armored'], size: 'medium', name: 'hobgoblin' },
     { col: 6, row: 0, tags: ['ogre', 'fanged'], size: 'large', name: 'ogre' },
   ] },
+  // Undead0 [0,0] reads as a small demon, not a goblin.
+  { sheet: 'Characters/Undead0.png', category: 'character', archetype: 'demon', tiles: [
+    { col: 0, row: 0, tags: ['imp'], size: 'small', name: 'imp' },
+  ] },
 
+  // Demon0 [0,0] reads as a lizardman (Warhammer-style saurus), not a demon → humanoid/lizardfolk.
+  { sheet: 'Characters/Demon0.png', category: 'character', archetype: 'humanoid', tiles: [
+    { col: 0, row: 0, tags: ['lizardfolk', 'scaled', 'clawed'], size: 'large', name: 'lizardman' },
+  ] },
   { sheet: 'Characters/Demon0.png', category: 'character', archetype: 'demon', tiles: [
-    { col: 0, row: 0, tags: ['clawed'], size: 'large', name: 'demon brute' },
     { col: 0, row: 1, tags: ['horned'], size: 'large', name: 'red demon' },
     { col: 0, row: 2, tags: ['armored', 'horned'], size: 'large', name: 'armored demon' },
     { col: 0, row: 4, tags: [], size: 'small', name: 'imp' },
@@ -86,34 +92,37 @@ export default [
   ] },
 
   // Reptile0 → dragon. Avoid the "Platino" easter-egg sprite near the bottom of the sheet.
+  // Reptile0 [0,0] doesn't read as a dragon — looks like a fiery cat / hellcat (TENTATIVE; shelve if unsure).
+  { sheet: 'Characters/Reptile0.png', category: 'character', archetype: 'beast', tiles: [
+    { col: 0, row: 0, tags: ['cat', 'fiery'], size: 'medium', name: 'hellcat' },
+  ] },
   { sheet: 'Characters/Reptile0.png', category: 'character', archetype: 'dragon', tiles: [
-    { col: 0, row: 0, tags: ['winged', 'scaled', 'fiery'], size: 'large', name: 'red dragon' },
     { col: 4, row: 0, tags: ['winged', 'scaled'], size: 'large', name: 'green dragon' },
     { col: 0, row: 2, tags: ['scaled'], size: 'large', name: 'black dragon' },
-    { col: 3, row: 3, tags: ['winged', 'scaled', 'icy'], size: 'large', name: 'frost dragon' },
+    { col: 3, row: 3, tags: ['winged', 'scaled', 'fiery'], size: 'large', name: 'red dragon' },
     { col: 0, row: 4, tags: ['scaled'], size: 'medium', name: 'serpent' },
     { col: 0, row: 8, tags: ['scaled', 'clawed'], size: 'medium', name: 'lizard' },
   ] },
 
   { sheet: 'Characters/Quadraped0.png', category: 'character', archetype: 'beast', tiles: [
     { col: 0, row: 0, tags: ['furred'], size: 'medium', name: 'bear' },
-    { col: 0, row: 1, tags: ['furred', 'icy'], size: 'large', name: 'white bear' },
+    { col: 0, row: 1, tags: ['furred'], size: 'large', name: 'cow' },
     { col: 0, row: 2, tags: ['furred', 'fanged'], size: 'medium', name: 'wolf' },
     { col: 6, row: 1, tags: ['furred'], size: 'medium', name: 'horse' },
   ] },
 
   // SEEDED EXAMPLE: vermin from Rodent0.
   { sheet: 'Characters/Rodent0.png', category: 'character', archetype: 'vermin', tiles: [
-    { col: 0, row: 0, tags: ['furred'], size: 'small', name: 'rat' },
+    { col: 0, row: 0, tags: ['furred'], size: 'small', name: 'squirrel' },
     { col: 4, row: 0, tags: ['furred'], size: 'small', name: 'rat' },
-    { col: 3, row: 0, tags: ['icy', 'furred'], size: 'small', name: 'frost rat' },
+    { col: 3, row: 0, tags: ['furred'], size: 'small', name: 'rabbit' },
   ] },
 
   { sheet: 'Characters/Pest0.png', category: 'character', archetype: 'insectoid', tiles: [
     { col: 0, row: 0, tags: [], size: 'tiny', name: 'worm' },
-    { col: 0, row: 2, tags: ['armored'], size: 'small', name: 'beetle' },
-    { col: 0, row: 4, tags: ['clawed'], size: 'small', name: 'spider' },
-    { col: 1, row: 4, tags: ['clawed'], size: 'small', name: 'black spider' },
+    { col: 0, row: 2, tags: ['spider'], size: 'small', name: 'spider' },
+    { col: 0, row: 4, tags: ['ant'], size: 'small', name: 'ant' },
+    { col: 1, row: 4, tags: ['ant'], size: 'small', name: 'black ant' },
   ] },
 
   // SEEDED EXAMPLE: ooze from Slime0.
@@ -139,12 +148,18 @@ export default [
     { col: 2, row: 6, tags: ['clawed'], size: 'medium', name: 'plant creature' },
   ] },
 
-  // Misc0 → construct: use the golem/mech tiles (it also has chimeras/manticores — skip those).
-  { sheet: 'Characters/Misc0.png', category: 'character', archetype: 'construct', tiles: [
-    { col: 0, row: 1, tags: ['armored'], size: 'large', name: 'armored construct' },
-    { col: 2, row: 1, tags: ['armored'], size: 'large', name: 'steel golem' },
-    { col: 0, row: 5, tags: ['armored'], size: 'large', name: 'iron golem' },
-    { col: 1, row: 5, tags: ['armored'], size: 'large', name: 'stone golem' },
+  // Misc0's "golems" were misreads (see REVISIT.md — construct now has NO tile, needs a real golem).
+  // [0,5]/[1,5] are umber hulks (D&D classes these as aberrations), [2,1] is a winged demon, and
+  // [0,1] is a bug creature — reassigned to their true archetypes below.
+  { sheet: 'Characters/Misc0.png', category: 'character', archetype: 'aberration', tiles: [
+    { col: 0, row: 5, tags: ['clawed', 'multi_eyed'], size: 'large', name: 'umber hulk' },
+    { col: 1, row: 5, tags: ['clawed', 'multi_eyed'], size: 'large', name: 'umber hulk' },
+  ] },
+  { sheet: 'Characters/Misc0.png', category: 'character', archetype: 'demon', tiles: [
+    { col: 2, row: 1, tags: ['winged'], size: 'large', name: 'winged demon' },
+  ] },
+  { sheet: 'Characters/Misc0.png', category: 'character', archetype: 'insectoid', tiles: [
+    { col: 0, row: 1, tags: ['armored'], size: 'large', name: 'bug creature' },
   ] },
 
   // Aquatic0 split: the genuinely alien tentacled sea-things are aberrations; fish/sharks/eels
@@ -152,8 +167,6 @@ export default [
   { sheet: 'Characters/Aquatic0.png', category: 'character', archetype: 'aberration', tiles: [
     { col: 6, row: 0, tags: ['tentacled', 'aquatic'], size: 'medium', name: 'jellyfish' },
     { col: 7, row: 0, tags: ['tentacled', 'aquatic'], size: 'medium', name: 'jellyfish' },
-    { col: 0, row: 3, tags: ['tentacled', 'aquatic'], size: 'medium', name: 'squid horror' },
-    { col: 2, row: 3, tags: ['tentacled', 'aquatic'], size: 'large', name: 'kraken' },
   ] },
   // More aberrations mined from other sheets: Elemental0's floating eyes (beholder/gazer) and
   // Humanoid0's medusa. VERIFY rows/cols — you flagged Elemental0 rows 5/6/10 as eye-things;
@@ -171,6 +184,8 @@ export default [
     { col: 0, row: 1, tags: ['aquatic', 'fanged'], size: 'medium', name: 'shark' },
     { col: 1, row: 1, tags: ['aquatic', 'fanged'], size: 'medium', name: 'shark' },
     { col: 0, row: 2, tags: ['aquatic', 'scaled'], size: 'medium', name: 'eel' },
+    { col: 0, row: 3, tags: ['aquatic'], size: 'medium', name: 'seal' },
+    { col: 2, row: 3, tags: ['aquatic'], size: 'medium', name: 'sea lion' },
   ] },
 
   // `fey` has no dedicated sheet — borrow slender, recolour-friendly humanoid tiles for it.
