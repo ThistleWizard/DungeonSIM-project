@@ -87,9 +87,7 @@ export function renderCartridges(selected: Cartridge[], d: Dungeon): string {
     if (c.showSpells) {
       const spells = Array.isArray(d?.player?.spells) ? d.player.spells : [];
       lines.push(
-        `Spells known: ${
-          spells.length ? spells.map(s => `${s.name} (circle ${s.circle ?? 1})`).join(', ') : 'none'
-        }`,
+        `Spells known: ${spells.length ? spells.map(s => `${s.name} (circle ${s.circle ?? 1})`).join(', ') : 'none'}`,
       );
     }
     if (c.factions?.length) {

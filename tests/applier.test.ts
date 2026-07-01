@@ -256,7 +256,12 @@ describe('invariant 2 — inventory legality', () => {
   // wearing off — `_.remove('player.conditions', 'Shield')` — must succeed, not BLOCK.
   it('removes a condition by name (not id)', () => {
     const d = DungeonSchema.parse({
-      player: { conditions: [{ name: 'Shield', ticks: 4 }, { name: 'Blessed', ticks: null }] },
+      player: {
+        conditions: [
+          { name: 'Shield', ticks: 4 },
+          { name: 'Blessed', ticks: null },
+        ],
+      },
     });
     const r = applyCommands(d, [cmd('remove', 'player.conditions', ['Shield'], 'spell expired')]);
     expect(r.blocked).toHaveLength(0);

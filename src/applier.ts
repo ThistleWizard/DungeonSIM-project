@@ -453,9 +453,7 @@ function applyDeaths(d: Dungeon, ctx: Ctx): void {
     if (room && Array.isArray(room.contents)) {
       const corpseId = `${mob.id}_corpse`;
       if (!room.contents.some(c => c && (c as Item).id === corpseId)) {
-        room.contents.push(
-          ItemSchema.parse({ id: corpseId, name: `${mob.name} corpse`, kind: 'corpse' }),
-        );
+        room.contents.push(ItemSchema.parse({ id: corpseId, name: `${mob.name} corpse`, kind: 'corpse' }));
       }
       ctx.log(`${mob.name} slain — corpse left in ${room.name ?? loc}`);
     } else {

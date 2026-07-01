@@ -102,7 +102,12 @@ describe('DungeonSchema (M1)', () => {
 
   it('parses spells with a defaulted circle and a room with a region stamp', () => {
     const d = DungeonSchema.parse({
-      player: { spells: [{ id: 'light', name: 'Light' }, { id: 'ember', name: 'Ember', circle: 2 }] },
+      player: {
+        spells: [
+          { id: 'light', name: 'Light' },
+          { id: 'ember', name: 'Ember', circle: 2 },
+        ],
+      },
       rooms: { R07: { id: 'R07', name: 'Gallery', region: 'dwarven_mines' } },
       factions: { deep_dwarves: 3 },
     });

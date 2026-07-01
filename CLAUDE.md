@@ -255,6 +255,24 @@ the TTRPG depth layer (§13).
   **Live-verified in ST:** silhouettes render per faced mob, same-type mobs get distinct
   silhouettes (hash variety) that stay stable turn-to-turn, descriptors shift the art, the
   lock holds across swipes, and darkness / nothing-faced shows an empty viewport. M7 PASSED.
+- **§13 cartridge system v1 (branch `cartridges`, spec'd in `DungeonState-cartridges-spec.md`) —
+  built test-first, NOT yet live-verified.** Conditional injection: authored RULES live outside
+  the per-chat state and inject only when a trigger in validated state is live (context cost
+  scales with where you ARE, not how much game EXISTS). Mirrors the pack/sprites split:
+  `src/library.ts` = CONTENT (data-only `Cartridge` format — trigger + rules-text + declarative
+  dynamic sections — plus `DEFAULT_LIBRARY`: `class.mage`, whose Light spell rides the light
+  economy as an inserted `fuel`+`lit` item, and `region.dwarven_mines`, factions + standing);
+  `src/cartridges.ts` = PURE logic (`selectCartridges`/`renderCartridges`, derived-only
+  selection over three axes — class = `player.class`, region = the current room's new `region`
+  stamp, condition = active condition name; no latching, so rewind-correctness is free).
+  Schema homes (additive + defaulted): `player.spells`, root `factions` record (applier-clamped
+  ±5 in `clampForPath` — the one sanctioned applier touch), `rooms.*.region` (immutable, set at
+  room creation like `ambient_light`). `renderInjection` appends live `[CLASS/REGION/CONDITION
+  RULES — …]` sections after the `[CURRENT STATE]` block (one string, one refresh path);
+  `createRuntime` threads `deps.library` like `deps.pack`. Preset: obey-injected-rules line
+  (protocol preamble + TASK 2), caster spell seeding at chargen, a two-line §16-framed region
+  index + stamp rule in Room & Movement. Deferred: latching, depth-range axis, `/spellbook`
+  wiring, JSON-manifest libraries, more content.
 - **M9 (last, the grail) — "The Cabinet", spec'd in `DungeonState-M9-spec.md`.** A full-screen
   four-quadrant Gold Box shell (Viewport · Map · rehomed ST chat · Character/Inventory + custom
   input) that REPARENTS ST's `#chat` rather than mirroring it. Deliberately last + highest risk:

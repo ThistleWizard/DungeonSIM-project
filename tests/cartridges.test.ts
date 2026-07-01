@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DungeonSchema, emptyDungeon, type Dungeon } from '../src/schema.js';
-import {
-  renderActiveCartridges,
-  renderCartridges,
-  selectCartridges,
-  standingLabel,
-} from '../src/cartridges.js';
+import { renderActiveCartridges, renderCartridges, selectCartridges, standingLabel } from '../src/cartridges.js';
 import { DEFAULT_LIBRARY, type Cartridge, type CartridgeLibrary } from '../src/library.js';
 
 // ---------- a synthetic test library (content-independent logic tests) ----------
@@ -92,11 +87,7 @@ describe('selectCartridges — derived-only selection', () => {
 
   it('multiple cartridges live at once, in library order', () => {
     const d = inMines({ class: 'Mage', conditions: [{ name: 'Cursed', ticks: 3 }] });
-    expect(selectCartridges(d, LIB).map(c => c.id)).toEqual([
-      'class.mage',
-      'region.test_mines',
-      'condition.cursed',
-    ]);
+    expect(selectCartridges(d, LIB).map(c => c.id)).toEqual(['class.mage', 'region.test_mines', 'condition.cursed']);
   });
 
   it('never throws on a malformed (unvalidated) tree — selects nothing', () => {
