@@ -74,6 +74,7 @@ function sceneTint(d: Dungeon): { top: string; bottom: string; label: string } {
  */
 export function renderViewport(d: Dungeon): string {
   const inCombat = !!(d.combat?.active && d.combat.mobs?.length);
+  const present = !!(d.combat?.mobs?.length); // a mob in the room — show its sprite even before combat starts
   const { top, bottom, label } = sceneTint(d);
   const dark = !d.light; // [CURRENT STATE] light derivation: null => darkness
   const sceneBg = dark ? `background:#050507` : `background:linear-gradient(${top},${bottom})`;
@@ -104,7 +105,7 @@ export function renderViewport(d: Dungeon): string {
   // mob's state); the impure `fillSprites` (sprites.ts, bootstrap-side) turns the ref into an
   // <img> from the pack, so this renderer never depends on the pack and stays unit-testable.
   // In darkness, or with nothing faced/resolved, the slot stays empty and shows the placeholder.
-  const spriteRef = !dark && inCombat ? (d.combat!.mobs[0]?.sprite ?? '') : '';
+  const spriteRef = !dark && present ? (d.combat!.mobs[0]?.sprite ?? '') : '';
   const spriteLayer =
     `<div data-sprite-slot data-sprite-ref="${esc(spriteRef)}" ` +
     `style="position:absolute;left:50%;bottom:34%;transform:translateX(-50%);` +

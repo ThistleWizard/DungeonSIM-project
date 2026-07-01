@@ -75,6 +75,16 @@ npm run build:script         # rebuild dist/dungeonstate.js after any pack chang
 - `huge` size unused — bump a dragon/kraken/golem if you want a `size:'huge'` exact match.
 - Items/Objects/portraits are catalogue-only in the manifest (not matched to the resolver yet).
 
+## Viewport — future enhancements (noted from first live play, 2026-06-27)
+
+The graphical system WORKS live (sprite populated on attack; then relaxed so a present-but-unaware
+mob also shows — `src/display.ts` `renderViewport`, `present` vs `inCombat`). Longer-term wants:
+- **Larger sprites** — current viewport art is small; scale it up (16px source, so upscale the
+  `<img>` in `fillSprites` / the slot CSS; watch pixelation stays crisp via `image-rendering`).
+- **Backgrounds + objects in view regardless of combat** — the scene window should render the room
+  (typed background already exists via `sceneTint`) plus visible objects/features, not just a faced
+  mob. Bigger scene-composition job; the viewport is currently mob-or-nothing over a tint.
+
 ## Don't re-derive
 
 - Coordinates in `picks.mjs` are human-verified — don't "correct" them from a fresh AI read.
