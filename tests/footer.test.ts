@@ -50,7 +50,10 @@ describe('renderFooter', () => {
           id: 'R04',
           name: 'Larder',
           exits: { south: { to: 'R03', type: 'open' } },
-          contents: [{ id: 'rat_corpse', name: 'giant rat corpse', kind: 'corpse' }, { id: 'coin', name: 'coin', qty: 7 }],
+          contents: [
+            { id: 'rat_corpse', name: 'giant rat corpse', kind: 'corpse' },
+            { id: 'coin', name: 'coin', qty: 7 },
+          ],
         },
       },
     });
@@ -71,7 +74,10 @@ describe('renderFooter', () => {
   });
 
   it('returns empty string on a death turn (player at 0 HP — no status for the dead)', () => {
-    const d = dungeon({ player: { hp: { cur: 0, max: 9 }, location: 'R04' }, light: { source: 'Torch', ticks_remaining: 10 } });
+    const d = dungeon({
+      player: { hp: { cur: 0, max: 9 }, location: 'R04' },
+      light: { source: 'Torch', ticks_remaining: 10 },
+    });
     expect(renderFooter(d)).toBe('');
   });
 });
