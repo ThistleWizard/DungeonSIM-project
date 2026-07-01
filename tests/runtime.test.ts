@@ -120,6 +120,34 @@ describe('createRuntime — wiring', () => {
   });
 });
 
+describe('cartridge library threading (§13)', () => {
+  it('a custom deps.library flows into the injected prompt when its trigger matches state', () => {
+    const injections: InjectPrompt[] = [];
+    createRuntime({
+      store: makeStore(
+        () => ({ dungeon: DungeonSchema.parse({ player: { class: 'Mage' } }) }),
+        () => {},
+      ),
+      timeline: new FakeTimeline(),
+      getMessageText: () => '',
+      eventOn: () => {},
+      injectPrompts: p => injections.push(...p),
+      events: EVENTS,
+      library: {
+        id: 'test-lib',
+        name: 'Test Library',
+        cartridges: [
+          { id: 'class.mage', title: 'The Arcane Arts', trigger: { kind: 'class', match: 'Mage' }, rules: 'ARCANE.' },
+        ],
+      },
+    });
+    // The seed injection fires inside createRuntime — it must already carry the live cartridge.
+    expect(injections[0].content).toContain('[CLASS RULES — The Arcane Arts]');
+    expect(injections[0].content).toContain('ARCANE.');
+    expect(injections[0].content.startsWith('[CURRENT STATE')).toBe(true);
+  });
+});
+
 describe('apply path — MESSAGE_RECEIVED', () => {
   it('applies, persists, snapshots onto the message, and refreshes injection', () => {
     const h = harness(seedHp(10));

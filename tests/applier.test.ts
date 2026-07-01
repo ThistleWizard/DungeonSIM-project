@@ -486,3 +486,31 @@ describe('death resolution (script-owned corpses)', () => {
     expect(twice.dungeon.rooms.R01.contents.filter(c => c.id === 'goblin_1_corpse')).toHaveLength(1);
   });
 });
+
+describe('applyCommands — faction standing (the §13 cartridge home)', () => {
+  it('_.add initialises a missing faction from 0 (no seeding step to forget)', () => {
+    const r = applyCommands(emptyDungeon(), [cmd('add', 'factions.deep_dwarves', [1], 'guided a lost dwarf home')]);
+    expect(r.dungeon.factions.deep_dwarves).toBe(1);
+    expect(r.blocked).toEqual([]);
+  });
+
+  it('clamps standing to [-5, +5] on add, both bounds', () => {
+    const d = DungeonSchema.parse({ factions: { deep_dwarves: 4, gravemaw_goblins: -4 } });
+    const r = applyCommands(d, [
+      cmd('add', 'factions.deep_dwarves', [10]),
+      cmd('add', 'factions.gravemaw_goblins', [-10]),
+    ]);
+    expect(r.dungeon.factions.deep_dwarves).toBe(5);
+    expect(r.dungeon.factions.gravemaw_goblins).toBe(-5);
+  });
+
+  it('clamps standing on set too', () => {
+    const r = applyCommands(emptyDungeon(), [cmd('set', 'factions.deep_dwarves', [null, 9])]);
+    expect(r.dungeon.factions.deep_dwarves).toBe(5);
+  });
+
+  it('does not clamp unrelated numeric adds', () => {
+    const r = applyCommands(emptyDungeon(), [cmd('add', 'meta.turn', [10])]);
+    expect(r.dungeon.meta.turn).toBe(10);
+  });
+});

@@ -17,7 +17,7 @@
  * call the injected logger. Never throw, never corrupt the tree.
  */
 import _ from 'lodash';
-import { ItemSchema, type Dungeon, type Item } from './schema.js';
+import { FACTION_MAX, FACTION_MIN, ItemSchema, type Dungeon, type Item } from './schema.js';
 import type { Command } from './types.js';
 
 export interface ApplyOptions {
@@ -208,6 +208,11 @@ function clampForPath(d: Dungeon, seg: (string | number)[], value: unknown): unk
   if (seg[0] === 'combat' && seg[1] === 'mobs' && seg[3] === 'hp_cur') {
     const max = _.get(d, ['combat', 'mobs', seg[2], 'hp_max'], Number.POSITIVE_INFINITY) as number;
     return _.clamp(value, 0, max);
+  }
+  // Faction standing (§13 cartridges): bounded so the cartridge rules-text's threshold words
+  // stay meaningful — an eager model +1'ing repeatedly can't inflate regard past the scale.
+  if (seg[0] === 'factions' && seg.length === 2) {
+    return _.clamp(value, FACTION_MIN, FACTION_MAX);
   }
   return value;
 }

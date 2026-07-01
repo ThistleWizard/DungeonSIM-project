@@ -30,6 +30,7 @@ import { bootstrapDisplay } from './display.js';
 import { embedFooter, renderFooter } from './footer.js';
 import { resolveSprites } from './sprites.js';
 import { DEFAULT_PACK, type SpritePack } from './pack.js';
+import { DEFAULT_LIBRARY, type CartridgeLibrary } from './library.js';
 
 /** Shape of a Tavern Helper prompt injection (subset of its InjectionPrompt we use). */
 export interface InjectPrompt {
@@ -66,6 +67,8 @@ export interface RuntimeDeps {
   events: RuntimeEvents;
   /** Sprite pack the resolver locks against (M7). Defaults to the bundled pack. */
   pack?: SpritePack;
+  /** Cartridge library the injection selects from (§13). Defaults to the bundled library. */
+  library?: CartridgeLibrary;
   /** Logger for blocked/desync notes (default no-op). */
   warn?: (msg: string) => void;
 }
@@ -105,6 +108,7 @@ const SKIP_RECEIVED_TYPES = new Set(['quiet', 'impersonate', 'continue', 'append
 export function createRuntime(deps: RuntimeDeps): Runtime {
   const warn = deps.warn ?? (() => {});
   const pack = deps.pack ?? DEFAULT_PACK;
+  const library = deps.library ?? DEFAULT_LIBRARY;
   // Listeners fired after every state-changing refresh (per-turn apply + every rewind path).
   const refreshListeners: Array<() => void> = [];
 
@@ -115,7 +119,7 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
         position: 'in_chat',
         depth: INJECTION_DEPTH,
         role: 'system',
-        content: renderInjection(deps.store, warn),
+        content: renderInjection(deps.store, warn, library),
       },
     ]);
     for (const fn of refreshListeners) {

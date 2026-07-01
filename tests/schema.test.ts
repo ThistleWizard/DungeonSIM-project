@@ -87,4 +87,28 @@ describe('DungeonSchema (M1)', () => {
     const bad = DungeonSchema.safeParse({ player: { skills: { arcana: { rank: 9 } } } });
     expect(bad.success).toBe(false);
   });
+
+  it('defaults the cartridge homes (player.spells, factions, room region) — old saves parse unchanged', () => {
+    // A pre-cartridge save shape: none of the new fields present.
+    const d = DungeonSchema.parse({
+      player: { name: 'Vex', class: 'Mage' },
+      rooms: { R01: { id: 'R01', name: 'Entry' } },
+    });
+    expect(d.player.spells).toEqual([]);
+    expect(d.factions).toEqual({});
+    expect(d.rooms.R01.region).toBe('');
+    expect(emptyDungeon().factions).toEqual({});
+  });
+
+  it('parses spells with a defaulted circle and a room with a region stamp', () => {
+    const d = DungeonSchema.parse({
+      player: { spells: [{ id: 'light', name: 'Light' }, { id: 'ember', name: 'Ember', circle: 2 }] },
+      rooms: { R07: { id: 'R07', name: 'Gallery', region: 'dwarven_mines' } },
+      factions: { deep_dwarves: 3 },
+    });
+    expect(d.player.spells[0].circle).toBe(1);
+    expect(d.player.spells[1].circle).toBe(2);
+    expect(d.rooms.R07.region).toBe('dwarven_mines');
+    expect(d.factions.deep_dwarves).toBe(3);
+  });
 });
