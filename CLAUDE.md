@@ -255,13 +255,46 @@ the TTRPG depth layer (§13).
   **Live-verified in ST:** silhouettes render per faced mob, same-type mobs get distinct
   silhouettes (hash variety) that stay stable turn-to-turn, descriptors shift the art, the
   lock holds across swipes, and darkness / nothing-faced shows an empty viewport. M7 PASSED.
-- **M9 (last, the grail) — "The Cabinet", spec'd in `DungeonState-M9-spec.md`.** A full-screen
-  four-quadrant Gold Box shell (Viewport · Map · rehomed ST chat · Character/Inventory + custom
-  input) that REPARENTS ST's `#chat` rather than mirroring it. Deliberately last + highest risk:
-  the only milestone that couples to ST internals. Hard requirements: toggle default-OFF,
-  desktop-only with mobile fallback, fail-safe rehoming, zero engine coupling. Depends on the
-  restyle (done) + M7 (viewport sprite). Spike the reparent + ST-send seams (version-sensitive)
-  before committing.
+- **M9 "The Cabinet" (branch `m9-cabinet`, spec'd in `DungeonState-M9-spec.md`) — BUILT
+  (Phases A+B), headless-spike-verified, NOT yet live-verified in ST.** The full-screen Gold
+  Box shell, REPARENTING ST's chat rather than mirroring it (the only ST-internals coupling
+  in the project). Two layers in `src/cabinet.ts`, same split as display.ts:
+  - **`renderCabinet(d, opts)` (pure).** User-chosen "Authentic Gold Box, map-forward"
+    layout: left = scene viewport over the `[data-cabinet-chat-slot]` Adventure frame;
+    right rail = BIG automap (depth dropdown "Depth N — you" + −/FIT/+ zoom via a
+    `--ds-map-zoom` CSS var, scroll-pan) over tabbed Character/Items (+ a disabled Spells
+    stub for §13); full-width `>` input row with `[data-cabinet-input-slot]` + EXIT. Panes
+    are `panel()` frames filled by the EXISTING renderers. `CabinetOptions` (tab/zoom/depth)
+    is VIEW state owned by the render driver — never dungeon state, so rewind is untouched.
+    CSS lesson baked in: percentage heights don't resolve inside flex-sized parents;
+    flex-size every level. Tests in `tests/cabinet.test.ts`.
+  - **`bootstrapCabinet(store, pack, warn, display)` (guarded ST glue).** V1 rehomes
+    `#sheld` WHOLE (chat + native input keep ST streaming/swipes/edit/slash-autocomplete;
+    no custom-input seam), then moves `#form_sheld` into the input row; comment markers
+    remember home and disengage restores ST pixel-perfect. Hard reqs enforced: toggle
+    default-OFF ("Cabinet" button via `appendInexistentScriptButtons` — NOT
+    `replaceScriptButtons`, which would clobber Display's — + `/cabinet`, localStorage
+    `ds-cabinet-on`); desktop-only (≥1024px parent width, resize reconciler drops out
+    below); fail-safe (missing `#sheld`/`#chat` ⇒ warn + refuse; engage errors ⇒ restore);
+    zero engine coupling. Mutual exclusion: engaging calls `display.setVisible(false)`
+    (bootstrapDisplay now returns a `DisplayHandle` — session-only, doesn't clobber the
+    user's sticky pref). Per-turn `refresh()` (on runtime's onRefresh bus) re-renders ONLY
+    the data panes by transplanting from a detached template — the chat/input slots holding
+    ST's nodes are never re-rendered; map pan survives refresh.
+  - **Look/spike harnesses** (zero-ST iteration): `npm run build:mockup` →
+    `dist/cabinet-mockup.html` (fixture world + canned narration through the real
+    renderers); `npm run build:spike` → `dist/cabinet-spike.html#off|on|cycle|broken`
+    (fake-ST DOM driving the real bootstrap; console `[spike]` asserts). All four spike
+    scenarios PASS headless: engage rehomes both nodes intact, cycle restores the DOM
+    exactly (no markers left), broken-ST refuses without touching chat. Verified seams (ST
+    1.16.0 local source): `#sheld` > `#chat` + `#form_sheld` (index.html:7903),
+    `#sheld` position:absolute (style.css:768), `sendTextareaMessage` reads
+    `#send_textarea` / `#send_but` click drives it (script.js:1661/10889 — the deferred
+    custom-input fallback). Phase A's mockup also caught + fixed a latent restyle bug
+    (double-quoted FONT_FAMILY truncating every panel() inline style; single-quoted now,
+    regression-guarded, cherry-picked to main as 77594f8). **NEXT: live-verify in ST** —
+    toggle on/off, full turn loop in-shell, swipe/edit/delete consistency, breakpoint
+    fallback, restyle polish of the rehomed `#form_sheld`.
 
 ### The roadmap branches (kept isolated for clean playtest bug-attribution)
 Three in-flight branches off `m8-display`, each a distinct concern so a bug surfaces against one

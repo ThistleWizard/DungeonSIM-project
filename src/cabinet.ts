@@ -25,11 +25,14 @@
  *   - `[data-map-zoom="in|out|fit"]` / `[data-map-depth]` — map controls (re-render with
  *     new opts; zoom also live-applies via the `--ds-map-zoom` CSS var on the wrap).
  */
-import { renderViewport } from './display.js';
+import { injectStyleOnce, renderViewport, type DisplayHandle } from './display.js';
 import { renderMap } from './map.js';
 import { renderInventory, renderSheet } from './sheet.js';
 import { type Dungeon } from './schema.js';
-import { PALETTE as C, esc, panel, FONT_FAMILY } from './style.js';
+import { readDungeon, type VariableStore } from './store.js';
+import { PALETTE as C, esc, panel, FONT_FAMILY, FONT_IMPORT_CSS } from './style.js';
+import { fillSprites } from './sprites.js';
+import { DEFAULT_PACK, type SpritePack } from './pack.js';
 
 /**
  * Scoped chrome for the shell. The ROOT's positioning (fixed, full-viewport, z-index) is
@@ -203,4 +206,254 @@ export function renderCabinet(d: Dungeon, opts: CabinetOptions = {}): string {
     `</div>`;
 
   return CABINET_STYLE + main + input;
+}
+
+// ---------- bootstrap (SillyTavern only): rehome #sheld into the shell ----------
+//
+// The one place the project touches ST's DOM STRUCTURE (spec: DungeonState-M9-spec.md).
+// Chosen approach: REPARENT, not mirror — move `#sheld` (ST's chat + its native input,
+// which keeps streaming/swipes/edits/slash-autocomplete working, ST none the wiser) into
+// the shell's chat slot, and `#form_sheld` into the full-width input row. Comment markers
+// remember the original spots so disengage restores ST pixel-perfect. Hard requirements
+// (all enforced here): toggle DEFAULT OFF; desktop-only (≥1024px, auto-disengage below);
+// fail-safe (missing nodes ⇒ warn + refuse, errors ⇒ restore — never a broken chat);
+// zero engine coupling (this file reads state, it never writes it).
+
+const CAB_ROOT_ID = 'ds-cabinet-root';
+const CAB_POS_STYLE_ID = 'ds-cabinet-pos';
+const CAB_ON_KEY = 'ds-cabinet-on';
+/** Below this parent-window width the shell refuses to engage (§spec req 2). */
+export const CABINET_BREAKPOINT = 1024;
+const CAB_ZOOM_STEP = 1.5;
+const CAB_ZOOM_MAX = 4;
+
+/** Root overlay + the scoped overrides that neutralise ST's own #sheld/#chat sizing while
+ *  (and only while) the cabinet is on. Everything is keyed off body.ds-cabinet-on, so
+ *  toggling the class off re-applies stock ST styling untouched. */
+const CABINET_POSITION_CSS =
+  `#${CAB_ROOT_ID}{position:fixed;inset:0;z-index:4000;display:none;background:${C.bg}}` +
+  `body.ds-cabinet-on #${CAB_ROOT_ID}{display:flex;flex-direction:column}` +
+  // #sheld: undo absolute viewport positioning; fill the chat slot instead.
+  `body.ds-cabinet-on #sheld{position:static!important;width:100%!important;` +
+  `height:100%!important;max-height:none!important;min-width:0!important;margin:0!important}` +
+  `body.ds-cabinet-on #chat{max-height:none!important}` +
+  // The rehomed native input: fill the row; hide the mockup's lookalike.
+  `body.ds-cabinet-on [data-cabinet-input-slot] #form_sheld{margin:0;width:100%}` +
+  `body.ds-cabinet-on .ds-cab-fakein{display:none}`;
+
+export interface CabinetHandle {
+  /** Re-render the data panes from current state (runtime drives this via onRefresh).
+   *  Never touches the chat/input slots — ST's rehomed nodes live there. */
+  refresh: () => void;
+  /** The user-facing toggle (the script button and /cabinet both call this). */
+  toggle: () => void;
+  isEngaged: () => boolean;
+}
+
+/**
+ * Mount the cabinet root, register the "Cabinet" script button + `/cabinet` command, and
+ * return a handle for runtime.ts. Self-guarding: returns undefined outside Tavern Helper
+ * (Vitest/Node), and every ST-DOM move is fail-safe per the spec.
+ */
+export function bootstrapCabinet(
+  store: VariableStore,
+  pack: SpritePack = DEFAULT_PACK,
+  warn?: (m: string) => void,
+  display?: DisplayHandle,
+): CabinetHandle | undefined {
+  const g = globalThis as any;
+  const win: Window | undefined = g.parent;
+  const doc: Document | undefined = win?.document;
+  if (!doc || !win) return undefined; // not inside Tavern Helper
+
+  injectStyleOnce(doc, 'ds-font', FONT_IMPORT_CSS); // no-op if the display already loaded it
+  injectStyleOnce(doc, CAB_POS_STYLE_ID, CABINET_POSITION_CSS);
+
+  let root = doc.getElementById(CAB_ROOT_ID);
+  if (!root) {
+    root = doc.createElement('div');
+    root.id = CAB_ROOT_ID;
+    root.className = 'ds-cabinet';
+    doc.body.appendChild(root);
+  }
+
+  // Session view state (tab/zoom/depth) + engagement state.
+  const view: CabinetOptions = {};
+  let desiredOn = g.localStorage?.getItem?.(CAB_ON_KEY) === '1'; // default OFF (§spec req 1)
+  let engaged = false;
+  let sheldMarker: Comment | null = null; // where #sheld came from
+  let formMarker: Comment | null = null; // where #form_sheld came from (inside #sheld)
+
+  const isWide = (): boolean => (win.innerWidth ?? 0) >= CABINET_BREAKPOINT;
+
+  const disengage = (): void => {
+    try {
+      // Restore order matters: #form_sheld back to its marker INSIDE #sheld first (the
+      // marker travels with #sheld wherever it is), then #sheld back to its home marker.
+      const form = doc.getElementById('form_sheld');
+      if (formMarker?.parentNode && form) formMarker.parentNode.insertBefore(form, formMarker);
+      formMarker?.remove();
+      const sheld = doc.getElementById('sheld');
+      if (sheldMarker?.parentNode && sheld) sheldMarker.parentNode.insertBefore(sheld, sheldMarker);
+      sheldMarker?.remove();
+    } catch (err) {
+      warn?.(`[DungeonState] cabinet disengage: ${err}`);
+    } finally {
+      formMarker = null;
+      sheldMarker = null;
+      doc.body.classList.remove('ds-cabinet-on');
+      engaged = false;
+    }
+  };
+
+  const engage = (): boolean => {
+    if (engaged) return true;
+    // Fail-safe (§spec req 3): if ST's nodes moved in an update, refuse — plain chat wins.
+    const sheld = doc.getElementById('sheld');
+    const chatEl = doc.getElementById('chat');
+    if (!sheld || !chatEl || !sheld.contains(chatEl)) {
+      warn?.('[DungeonState] cabinet: expected ST nodes (#sheld > #chat) not found — staying in normal chat.');
+      return false;
+    }
+    try {
+      root!.innerHTML = renderCabinet(readDungeon(store, warn), view);
+      const chatSlot = root!.querySelector('[data-cabinet-chat-slot]');
+      const inputSlot = root!.querySelector('[data-cabinet-input-slot]');
+      if (!chatSlot) throw new Error('shell rendered without a chat slot');
+
+      sheldMarker = doc.createComment('ds-cabinet-home:sheld');
+      sheld.parentNode!.insertBefore(sheldMarker, sheld);
+      const form = doc.getElementById('form_sheld');
+      if (form && inputSlot && sheld.contains(form)) {
+        formMarker = doc.createComment('ds-cabinet-home:form');
+        form.parentNode!.insertBefore(formMarker, form);
+        inputSlot.appendChild(form); // native input → the full-width `>` row
+      }
+      chatSlot.appendChild(sheld); // ST keeps managing everything inside
+
+      doc.body.classList.add('ds-cabinet-on');
+      engaged = true;
+      display?.setVisible(false); // mutual exclusion with the M8 panel
+      fillSprites(root, pack);
+      chatEl.scrollTop = chatEl.scrollHeight; // keep the log pinned to the latest turn
+      return true;
+    } catch (err) {
+      warn?.(`[DungeonState] cabinet engage failed — restoring normal chat: ${err}`);
+      disengage();
+      return false;
+    }
+  };
+
+  /** Reconcile desired ⨯ possible → actual. The resize listener and toggle both land here. */
+  const reconcile = (): void => {
+    const want = desiredOn && isWide();
+    if (want && !engaged) {
+      if (!engage()) {
+        desiredOn = false; // engage refused/failed: drop the wish so we don't retry-loop
+        g.localStorage?.setItem?.(CAB_ON_KEY, '0');
+      }
+    } else if (!want && engaged) {
+      disengage();
+    }
+  };
+
+  const toggle = (): void => {
+    desiredOn = !desiredOn;
+    g.localStorage?.setItem?.(CAB_ON_KEY, desiredOn ? '1' : '0');
+    if (desiredOn && !isWide()) {
+      warn?.(`[DungeonState] cabinet is desktop-only (needs ≥${CABINET_BREAKPOINT}px) — will engage when wider.`);
+    }
+    reconcile();
+  };
+
+  /** Per-turn/rewind refresh: swap ONLY the data panes' contents (chat + input rows hold
+   *  ST's rehomed nodes and must never be re-rendered). renderCabinet stays the single
+   *  source of truth: render a detached copy, transplant each pane's innards. */
+  const refresh = (): void => {
+    if (!engaged) return;
+    try {
+      const tpl = doc.createElement('template');
+      tpl.innerHTML = renderCabinet(readDungeon(store, warn), view);
+      for (const sel of ['.ds-cab-viewport', '.ds-cab-map', '.ds-cab-tabbed']) {
+        const live = root!.querySelector(sel);
+        const fresh = tpl.content.querySelector(sel);
+        if (!live || !fresh) continue;
+        if (sel === '.ds-cab-map') {
+          // Keep the player's pan across turns (zoom already persists via view.mapZoom).
+          const wrap = live.querySelector('.ds-cab-mapwrap');
+          const [sl, st] = wrap ? [wrap.scrollLeft, wrap.scrollTop] : [0, 0];
+          live.innerHTML = fresh.innerHTML;
+          const newWrap = live.querySelector('.ds-cab-mapwrap');
+          if (newWrap) {
+            newWrap.scrollLeft = sl;
+            newWrap.scrollTop = st;
+          }
+        } else {
+          live.innerHTML = fresh.innerHTML;
+        }
+      }
+      fillSprites(root, pack);
+    } catch (err) {
+      warn?.(`[DungeonState] cabinet refresh failed: ${err}`);
+    }
+  };
+
+  // ---- control wiring (delegated on the persistent root, so it survives refreshes) ----
+  root.addEventListener('click', ev => {
+    const el = ev.target as HTMLElement;
+    const tab = el.closest?.('.ds-cab-tab[data-cab-tab]') as HTMLElement | null;
+    if (tab) {
+      view.activeTab = (tab.getAttribute('data-cab-tab') as CabinetTabId) || 'character';
+      root!.querySelectorAll('.ds-cab-tab[data-cab-tab],.ds-cab-tile').forEach(n => n.classList.remove('ds-active'));
+      root!.querySelectorAll(`[data-cab-tab="${view.activeTab}"]`).forEach(n => n.classList.add('ds-active'));
+      return;
+    }
+    const zoomBtn = el.closest?.('[data-map-zoom]') as HTMLElement | null;
+    if (zoomBtn) {
+      const mode = zoomBtn.getAttribute('data-map-zoom');
+      const cur = view.mapZoom ?? 1;
+      view.mapZoom =
+        mode === 'fit'
+          ? 1
+          : Math.min(CAB_ZOOM_MAX, Math.max(1, mode === 'in' ? cur * CAB_ZOOM_STEP : cur / CAB_ZOOM_STEP));
+      (root!.querySelector('.ds-cab-mapwrap') as HTMLElement | null)?.style.setProperty(
+        '--ds-map-zoom',
+        String(view.mapZoom),
+      );
+      return;
+    }
+    if (el.closest?.('[data-cabinet-exit]')) toggle();
+  });
+  root.addEventListener('change', ev => {
+    const sel = (ev.target as HTMLElement).closest?.('[data-map-depth]') as HTMLSelectElement | null;
+    if (!sel) return;
+    view.mapDepth = Number(sel.value);
+    refresh(); // the map SVG is depth-filtered at render time
+  });
+
+  win.addEventListener('resize', reconcile); // desktop-only: drop out below the breakpoint
+
+  // ---- controls: input-bar script button (appended, so Display's survives) + /cabinet ----
+  try {
+    g.appendInexistentScriptButtons?.([{ name: 'Cabinet', visible: true }]);
+    g.eventOnButton?.('Cabinet', toggle);
+  } catch (err) {
+    warn?.(`[DungeonState] could not register Cabinet button: ${err}`);
+  }
+  const ctx = g.SillyTavern?.getContext?.();
+  if (ctx?.SlashCommandParser?.addCommandObject && ctx.SlashCommand?.fromProps) {
+    ctx.SlashCommandParser.addCommandObject(
+      ctx.SlashCommand.fromProps({
+        name: 'cabinet',
+        helpString: 'Toggle the full-screen Gold Box cabinet (desktop only; default off).',
+        callback: () => {
+          toggle();
+          return '';
+        },
+      }),
+    );
+  }
+
+  reconcile(); // sticky re-engage if the player left it on last session (and we're wide)
+  return { refresh, toggle, isEngaged: () => engaged };
 }

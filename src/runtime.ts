@@ -25,6 +25,7 @@ import type { ApplyResult } from './applier.js';
 import { type Dungeon, emptyDungeon, ROOT_KEY } from './schema.js';
 import { baselineBefore, type Timeline } from './rewind.js';
 import { makeStore, processMessage, renderInjection, writeDungeon, type VariableStore } from './store.js';
+import { bootstrapCabinet } from './cabinet.js';
 import { bootstrapCommands } from './commands.js';
 import { bootstrapDisplay } from './display.js';
 import { embedFooter, renderFooter } from './footer.js';
@@ -298,10 +299,14 @@ function bootstrap(): void {
     bootstrapCommands(store, warn);
     // M8: mount the live Gold Box display panel and refresh it on every state change/rewind.
     // M7: the panel's viewport fills its sprite slot from the same pack the runtime locks against.
-    const refreshDisplay = bootstrapDisplay(store, DEFAULT_PACK, warn);
-    if (refreshDisplay) runtime.onRefresh(refreshDisplay);
+    const display = bootstrapDisplay(store, DEFAULT_PACK, warn);
+    if (display) runtime.onRefresh(display.refresh);
+    // M9: the full-screen cabinet (default OFF, desktop-only, fail-safe). Takes the display
+    // handle for mutual exclusion; its data panes ride the same refresh bus as everything else.
+    const cabinet = bootstrapCabinet(store, DEFAULT_PACK, warn, display);
+    if (cabinet) runtime.onRefresh(cabinet.refresh);
     console.info(
-      '[DungeonState] runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel).',
+      '[DungeonState] runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel, /cabinet shell).',
     );
   } catch (err) {
     console.error('[DungeonState] failed to initialise:', err);

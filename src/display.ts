@@ -168,7 +168,7 @@ const POSITION_CSS =
   `body.ds-display-on #sheld{margin-right:min(560px,46vw)}` +
   `@media (max-width:480px){#${ROOT_ID}{width:100vw}body.ds-display-on #sheld{margin-right:0}}`;
 
-function injectStyleOnce(doc: Document, id: string, css: string): void {
+export function injectStyleOnce(doc: Document, id: string, css: string): void {
   if (doc.getElementById(id)) return;
   const el = doc.createElement('style');
   el.id = id;
@@ -176,16 +176,28 @@ function injectStyleOnce(doc: Document, id: string, css: string): void {
   doc.head.appendChild(el);
 }
 
+/** Control surface bootstrapDisplay returns — the cabinet (M9) uses it for mutual
+ *  exclusion (both UIs at once would double-render tiles and fight for width). */
+export interface DisplayHandle {
+  /** Re-render the panel from current state (runtime drives this via onRefresh). */
+  refresh: () => void;
+  /** Show/hide WITHOUT touching the persisted preference (session-only, e.g. while the
+   *  cabinet is engaged) — the user's sticky on/off survives. */
+  setVisible: (v: boolean) => void;
+  isVisible: () => boolean;
+}
+
 /**
  * Mount the panel, register the input-bar "Display" toggle button (Tavern Helper script
- * button) + a `/display` command, and return a `refresh()` for runtime.ts to drive each turn.
+ * button) + a `/display` command, and return a handle for runtime.ts (refresh each turn)
+ * and the cabinet (mutual exclusion).
  * Returns undefined outside Tavern Helper so importing this is harmless under Vitest.
  */
 export function bootstrapDisplay(
   store: VariableStore,
   pack: SpritePack = DEFAULT_PACK,
   warn?: (m: string) => void,
-): (() => void) | undefined {
+): DisplayHandle | undefined {
   const g = globalThis as any;
   const parentDoc: Document | undefined = g.parent?.document;
   const $ = g.$ ?? g.jQuery;
@@ -263,5 +275,14 @@ export function bootstrapDisplay(
 
   applyVisibility();
   refresh();
-  return refresh;
+  return {
+    refresh,
+    setVisible: (v: boolean): void => {
+      if (visible === v) return;
+      visible = v; // session-only: deliberately not persisted to VIS_KEY
+      applyVisibility();
+      refresh();
+    },
+    isVisible: () => visible,
+  };
 }
