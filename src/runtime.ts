@@ -100,6 +100,15 @@ export const INJECTION_DEPTH = 1;
 const SKIP_RECEIVED_TYPES = new Set(['quiet', 'impersonate', 'continue', 'append', 'appendFinal']);
 
 /**
+ * Build identity, stamped into the bundle by `tools/build-script.mjs` (esbuild `define`) and
+ * logged on init so you can confirm which build SillyTavern actually loaded — it matches the
+ * banner at the very top of `dist/dungeonstate.js`. Falls back to 'dev' under Vitest/tsc,
+ * where the define isn't applied (the `typeof` guard keeps that reference safe).
+ */
+declare const __DUNGEONSTATE_VERSION__: string;
+export const VERSION = typeof __DUNGEONSTATE_VERSION__ === 'string' ? __DUNGEONSTATE_VERSION__ : 'dev';
+
+/**
  * Wire the per-turn pipeline + rewind to injected dependencies. Pure of SillyTavern:
  * every external capability is passed in, so this is fully unit-testable.
  */
@@ -306,7 +315,7 @@ function bootstrap(): void {
     const cabinet = bootstrapCabinet(store, DEFAULT_PACK, warn, display);
     if (cabinet) runtime.onRefresh(cabinet.refresh);
     console.info(
-      '[DungeonState] runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel, /cabinet shell).',
+      `[DungeonState] ${VERSION} — runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel, /cabinet shell).`,
     );
   } catch (err) {
     console.error('[DungeonState] failed to initialise:', err);

@@ -15,8 +15,41 @@
  * `<script type="module">`), with no residual `import ... from "lodash"` etc.
  */
 import esbuild from 'esbuild';
+import { execSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 
 const OUT = 'dist/dungeonstate.js';
+
+/**
+ * A human- and machine-checkable build identity, stamped into the bundle's top banner AND
+ * injected as `__DUNGEONSTATE_VERSION__` so the runtime logs it on init. This is how you
+ * confirm WHICH build is loaded in SillyTavern — open the file's first line, or read the
+ * console line on chat load. Example:
+ *   v0.1.0 m9-cabinet@f33218f built 2026-07-02T18:40:00Z
+ * The git bits are best-effort (a copy with no .git degrades to `nogit`); `-dirty` means
+ * TRACKED source changed since the last commit (untracked files are ignored, so the vendored
+ * tooling never flags it). Bump the semver in package.json whenever you want a coarser label.
+ */
+function versionStamp() {
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+  const git = (cmd, fallback) => {
+    try {
+      return execSync(cmd, { stdio: ['ignore', 'pipe', 'ignore'] })
+        .toString()
+        .trim();
+    } catch {
+      return fallback;
+    }
+  };
+  const hash = git('git rev-parse --short HEAD', '');
+  const branch = git('git rev-parse --abbrev-ref HEAD', '');
+  const dirty = git('git status --porcelain --untracked-files=no', '') ? '-dirty' : '';
+  const rev = hash ? `${branch || 'detached'}@${hash}${dirty}` : 'nogit';
+  const built = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
+  return `v${pkg.version} ${rev} built ${built}`;
+}
+
+const VERSION = versionStamp();
 
 /** Map global-backed packages to virtual modules that re-export the injected global. */
 const GLOBAL_MODULES = {
@@ -45,7 +78,15 @@ const options = {
   platform: 'browser',
   target: 'es2022',
   legalComments: 'none',
-  banner: { js: '// DungeonState — generated bundle. Edit src/ and rerun `npm run build:script`.' },
+  banner: {
+    js:
+      `// ======================================================================\n` +
+      `// DungeonState  ${VERSION}\n` +
+      `// generated bundle - edit src/ and rerun \`npm run build:script\`\n` +
+      `// ======================================================================`,
+  },
+  // Runtime reads this to log its own identity on init (see src/runtime.ts VERSION).
+  define: { __DUNGEONSTATE_VERSION__: JSON.stringify(VERSION) },
   plugins: [globalsPlugin],
 };
 
@@ -54,8 +95,8 @@ const watch = process.argv.includes('--watch');
 if (watch) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
-  console.log(`[build-script] watching… → ${OUT}`);
+  console.log(`[build-script] watching… → ${OUT}  (${VERSION})`);
 } else {
   await esbuild.build(options);
-  console.log(`[build-script] wrote ${OUT}`);
+  console.log(`[build-script] wrote ${OUT}  (${VERSION})`);
 }
