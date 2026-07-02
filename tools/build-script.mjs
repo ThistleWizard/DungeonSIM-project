@@ -43,7 +43,20 @@ function versionStamp() {
   };
   const hash = git('git rev-parse --short HEAD', '');
   const branch = git('git rev-parse --abbrev-ref HEAD', '');
-  const dirty = git('git status --porcelain --untracked-files=no', '') ? '-dirty' : '';
+  // `-dirty` = uncommitted TRACKED content changed vs HEAD. Uses `git diff` (real content
+  // comparison, exit code) NOT `git status --porcelain` — on Windows the latter false-flags
+  // every file from CRLF/LF stat-cache churn even when content is identical. `--quiet` exits
+  // non-zero (→ throws) when a genuine diff exists; `--ignore-cr-at-eol` ignores pure
+  // line-ending differences so only real edits trip the flag.
+  const isDirty = () => {
+    try {
+      execSync('git diff --quiet --ignore-cr-at-eol HEAD', { stdio: 'ignore' });
+      return false;
+    } catch {
+      return true;
+    }
+  };
+  const dirty = hash && isDirty() ? '-dirty' : '';
   const rev = hash ? `${branch || 'detached'}@${hash}${dirty}` : 'nogit';
   const built = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
   return `v${pkg.version} ${rev} built ${built}`;
