@@ -12,12 +12,31 @@ M4 surgery (design §8 / §6):
 Run from the repo root:  python tools/build-phase2-preset.py
 """
 import json
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "DungeonSIM.json"
 OUT = ROOT / "DungeonSIM-Phase2.json"
+
+
+def build_label() -> str:
+    """Which branch this preset was generated from - stamped into the README so you can
+    confirm in SillyTavern that the loaded preset PAIRS with the loaded script build (the
+    script's banner carries the same branch name). Branch-only (no hash/timestamp) so a
+    committed preset does not churn on every unrelated commit; the branch is the pairing key.
+    Best-effort: a copy with no .git degrades to 'unknown'."""
+    try:
+        out = subprocess.run(
+            ["git", "rev-parse", "--abbrev-ref", "HEAD"],
+            capture_output=True,
+            text=True,
+            cwd=ROOT,
+        ).stdout.strip()
+        return out or "unknown"
+    except Exception:
+        return "unknown"
 
 # --- full-content rewrites, located by a marker that must exist in the current entry ---
 
@@ -257,6 +276,18 @@ def main() -> int:
             return 1
         hits[0]["content"] = new_content
 
+    # Stamp the build label into the README prompt so you can confirm WHICH preset variant is
+    # loaded in SillyTavern (and that it pairs with the script build's branch banner). The NAME
+    # shows in ST's prompt-manager list; the first content line shows when the prompt is opened.
+    label = build_label()
+    readme = next(p for p in prompts if (p.get("content") or "").startswith("DUNGEONSIM v0.2.0"))
+    readme["name"] = f"\U0001f4d6 README - BUILD: {label} (DO NOT ENABLE) \U0001f4d6"
+    readme["content"] = readme["content"].replace(
+        "DUNGEONSIM v0.2.0 - Phase 2 (state-engine fork)",
+        f"DUNGEONSIM v0.2.0 - Phase 2 (state-engine fork)   [BUILD: {label}]",
+        1,
+    )
+
     for old_name_frag, new_name in RENAMES:
         hits = [e for e in prompts if old_name_frag in (e.get("name") or "")]
         if len(hits) != 1:
@@ -279,8 +310,10 @@ def main() -> int:
             print(f"ERROR: residual Phase-1 emission text remains: {banned!r}")
             return 1
 
-    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(f"wrote {OUT.name}  ({len(data['prompts'])} prompts)")
+    # newline="\n": force LF regardless of OS (Python defaults to CRLF on Windows), so the
+    # committed preset stays LF like the rest of the repo and doesn't flip every line.
+    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8", newline="\n")
+    print(f"wrote {OUT.name}  ({len(data['prompts'])} prompts)  BUILD: {label}")
     return 0
 
 
