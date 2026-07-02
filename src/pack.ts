@@ -13,9 +13,10 @@
  * Oryx / Kenney-class) drops in later as pure content: same manifest, different `src`s.
  *
  * The CONTROLLED VOCAB the model emits (taught by the preset, never the catalog) lives here too
- * (`ARCHETYPES` / `SIZES` / `DESCRIPTORS`) so the vocab and the art that keys off it stay in one
- * place. Archetype tags are the primary axis (weighted high in the resolver); the FIRST tag a
- * mob carries is its primary archetype by convention.
+ * (`ARCHETYPES` / `SUBTYPES` / `SIZES` / `DESCRIPTORS`) so the vocab and the art that keys off it
+ * stay in one place. Three weighted tiers, coarse→fine: archetype (body plan, the FIRST tag by
+ * convention) ≫ subtype (species identity) ≫ descriptor (visual variant); size is a descriptor-
+ * weight tag. See `scoreSprite` in sprites.ts for the weights.
  */
 
 export interface SpriteEntry {
@@ -76,6 +77,99 @@ export const DESCRIPTORS = [
   'scaled',
   'furred',
   'multi_eyed',
+] as const;
+
+/**
+ * Species axis — finer IDENTITY within an archetype (goblin vs orc vs human, all `humanoid`).
+ * Weighted BETWEEN archetype and descriptor in the resolver (§sprite scoring), so an exact
+ * species match dominates descriptor overlap but never crosses body plans — this is what fixes
+ * "goblin emits humanoid+fanged but resolves to an orc": the species tag out-scores the shared
+ * descriptor. Descriptors still pick the VARIANT within a species (armored orc vs plain orc).
+ *
+ * Extensible by design: add a value here + tag the pack with it. A species the model emits that
+ * NO sprite carries simply scores 0 and falls back to archetype matching — so the preset's listing
+ * and the pack need not be in lockstep, and coverage can grow incrementally. Keep every value
+ * DISTINCT from ARCHETYPES / DESCRIPTORS / SIZES (a tag must resolve to exactly one weight tier;
+ * a value duplicated in ARCHETYPES would be scored as an archetype, never as a species).
+ */
+export const SUBTYPES = [
+  // humanoid
+  'human',
+  'elf',
+  'dwarf',
+  'gnome',
+  'halfling',
+  'goblin',
+  'hobgoblin',
+  'orc',
+  'kobold',
+  'ogre',
+  'troll',
+  'gnoll',
+  'lizardfolk',
+  // beast
+  'wolf',
+  'bear',
+  'boar',
+  'cat',
+  'ape',
+  'horse',
+  'shark',
+  'fish',
+  // vermin
+  'rat',
+  'bat',
+  'snake',
+  // undead
+  'skeleton',
+  'zombie',
+  'ghost',
+  'wraith',
+  'lich',
+  'vampire',
+  'ghoul',
+  'mummy',
+  // dragon kin (the `dragon` archetype itself covers true dragons)
+  'drake',
+  'wyvern',
+  'serpent',
+  'lizard',
+  'naga',
+  'crocodile',
+  'turtle',
+  // demon
+  'imp',
+  'hellhound',
+  'succubus',
+  'balor',
+  // insectoid
+  'spider',
+  'beetle',
+  'ant',
+  'scorpion',
+  'centipede',
+  // ooze
+  'slime',
+  'jelly',
+  'pudding',
+  // plant
+  'treant',
+  'shambler',
+  'mushroom',
+  'vine',
+  // construct
+  'golem',
+  'statue',
+  'animated_armor',
+  // aberration
+  'beholder',
+  'mind_flayer',
+  'medusa',
+  // fey
+  'sprite',
+  'pixie',
+  'dryad',
+  'satyr',
 ] as const;
 
 // ---------------------------------------------------------------------------

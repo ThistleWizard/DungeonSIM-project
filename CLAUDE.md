@@ -241,11 +241,16 @@ the TTRPG depth layer (§13).
   Fills the scene window's `data-sprite-slot` hook (added by the restyle). Ladder: **curated
   tagged sprite pack (primary) → image-gen fallback (deferred) → text/placeholder**. `src/pack.ts`
   — the pack FORMAT (`SpriteEntry`/`SpritePack`) + the controlled vocab the model emits
-  (`ARCHETYPES`/`SIZES`/`DESCRIPTORS`) + a self-contained `DEFAULT_PACK` of inline-SVG silhouettes
-  (two tints per archetype + descriptor variants, so per-instance variety is observable). Pack is
-  CONTENT, not engine — swap the module to ship a different pack (`src`s can be data-URI or URL).
-  `src/sprites.ts` — the PURE resolver: `scoreSprite` (archetype ×10 ≫ descriptor ×1, unknown tags
-  contribute 0), `resolveMobSprite` (top-scorers tie-broken by `hashId(mob.id)` FNV-1a → `pack:<id>`
+  (`ARCHETYPES`/`SUBTYPES`/`SIZES`/`DESCRIPTORS`) + a self-contained `DEFAULT_PACK` of inline-SVG
+  silhouettes (two tints per archetype + descriptor variants, so per-instance variety is
+  observable). Pack is CONTENT, not engine — swap the module to ship a different pack (`src`s can be
+  data-URI or URL). `src/sprites.ts` — the PURE resolver: `scoreSprite` — THREE weighted tiers,
+  archetype ×10 ≫ **subtype/species ×5** ≫ descriptor ×1 (size scores as a descriptor; unknown tags
+  contribute 0). The species tier (added post-M7) fixes "goblin emits humanoid+fanged → resolves to
+  an orc": an exact species match out-scores any realistic descriptor collision without crossing
+  body plans, and an unlisted species degrades gracefully to archetype matching (so the preset's
+  species list and the pack need not be in lockstep). `resolveMobSprite` (top-scorers tie-broken by
+  `hashId(mob.id)` FNV-1a → `pack:<id>`
   ref, else category-generic, else null), `resolveSprites` (idempotent, deep-clones, locks a `sprite`
   onto each unresolved mob), `spriteRefToSrc` (ref→`src`; `gen:` deferred→null), and the
   self-guarding DOM filler `fillSprites` (turns a slot's `data-sprite-ref` into an `<img>`; no-ops
