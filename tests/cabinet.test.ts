@@ -13,7 +13,10 @@ function world() {
     meta: { depth: 1 },
     light: { source: 'Torch', ticks_remaining: 30 },
     player: { name: 'Bramble', class: 'Cleric', location: 'R01', hp: { cur: 9, max: 16 } },
-    rooms: { R01: { id: 'R01', name: 'Entry Hall', depth: 1, exits: {} } },
+    rooms: {
+      R01: { id: 'R01', name: 'Entry Hall', depth: 1, exits: {} },
+      R02: { id: 'R02', name: 'Lower Vault', depth: 2, exits: {} }, // a second floor for the depth selector
+    },
     inventory: [{ id: 'mace', name: 'Iron Mace', equipped: true }],
   });
 }
@@ -36,7 +39,38 @@ describe('renderCabinet (M9)', () => {
     expect(html).toContain('class="ds-cab-left"');
     expect(html).toContain('class="ds-cab-rail"');
     expect(html).toContain('class="ds-cab-input"');
-    expect(html.match(/class="ds-cab-pane /g)?.length).toBe(5); // viewport, chat, char, inv, map
+    expect(html.match(/class="ds-cab-pane /g)?.length).toBe(4); // viewport, chat, map, tabbed
+  });
+
+  it('puts Character/Items in rail tabs (character active by default, Spells reserved)', () => {
+    expect(html).toMatch(/class="ds-cab-tab ds-active" data-cab-tab="character"/);
+    expect(html).toMatch(/class="ds-cab-tile ds-active" data-cab-tab="character"/);
+    expect(html).toMatch(/class="ds-cab-tab" data-cab-tab="inventory"/);
+    expect(html).toContain('disabled title="Reserved for the spell layer"');
+    const onItems = renderCabinet(world(), { activeTab: 'inventory' });
+    expect(onItems).toMatch(/class="ds-cab-tab ds-active" data-cab-tab="inventory"/);
+    expect(onItems).not.toMatch(/class="ds-cab-tab ds-active" data-cab-tab="character"/);
+    // Both tiles are always rendered — tab switching is a class swap, not a re-render.
+    expect(html).toContain('Bramble');
+    expect(html).toContain('Iron Mace');
+  });
+
+  it('renders the map with depth + zoom controls, following the player by default', () => {
+    expect(html).toContain('data-map-depth');
+    expect(html).toContain('<option value="1" selected>Depth 1 — you</option>');
+    expect(html).toContain('<option value="2">Depth 2</option>');
+    for (const mode of ['in', 'out', 'fit']) expect(html).toContain(`data-map-zoom="${mode}"`);
+    expect(html).toContain('--ds-map-zoom:1'); // fit by default
+    expect(html).toContain('data-depth="1"'); // the SVG draws the player's floor
+  });
+
+  it('shows a viewed (non-player) floor and clamps zoom', () => {
+    const away = renderCabinet(world(), { mapDepth: 2, mapZoom: 99 });
+    expect(away).toContain('data-depth="2"'); // the SVG draws the selected floor
+    expect(away).toContain('<option value="2" selected>Depth 2</option>');
+    expect(away).toContain('<option value="1">Depth 1 — you</option>'); // player marker stays honest
+    expect(away).toContain('--ds-map-zoom:4'); // clamped to max
+    expect(renderCabinet(world(), { mapZoom: 0.1 })).toContain('--ds-map-zoom:1'); // clamped to fit
   });
 
   it('leaves the ST rehoming slots and the escape hatch', () => {

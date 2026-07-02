@@ -6,7 +6,7 @@
  * echoes. Nothing here ships to SillyTavern — Phase B replaces the stand-ins by rehoming
  * `#sheld`/`#form_sheld` into the same slots.
  */
-import { renderCabinet } from '../src/cabinet.js';
+import { renderCabinet, type CabinetOptions } from '../src/cabinet.js';
 import { DungeonSchema } from '../src/schema.js';
 import { renderFooter } from '../src/footer.js';
 import { fillSprites, resolveSprites } from '../src/sprites.js';
@@ -86,7 +86,27 @@ function fixture() {
           south: { to: 'R03', type: 'archway' },
           west: { to: 'R02', type: 'door', state: 'broken' },
           east: { to: null, type: 'portcullis', state: 'locked', lock: 'key', lock_revealed: true },
-          down: { to: null, type: 'stairs_down', category: 'vertical' },
+          down: { to: 'R05', type: 'stairs_down', category: 'vertical' },
+        },
+      },
+      // A visited second floor, so the map's depth selector has something to look back at.
+      R05: {
+        id: 'R05',
+        name: 'Stair Landing',
+        depth: 2,
+        exits: {
+          up: { to: 'R04', type: 'stairs_up', category: 'vertical' },
+          north: { to: 'R06', type: 'archway' },
+        },
+      },
+      R06: {
+        id: 'R06',
+        name: 'Ossuary Gallery',
+        depth: 2,
+        contents: [{ id: 'bone_pile', name: 'Heaped Bones', kind: 'feature' }],
+        exits: {
+          south: { to: 'R05', type: 'archway' },
+          east: { to: null, type: 'door', state: 'closed' },
         },
       },
     },
@@ -158,6 +178,9 @@ function cannedChat(d: ReturnType<typeof fixture>): string {
 
 // ---------- mount ----------
 
+const ZOOM_STEP = 1.5;
+const ZOOM_MAX = 4;
+
 function mount(): void {
   const d = resolveSprites(fixture(), DEFAULT_PACK); // lock the goblin's sprite exactly as the runtime would
   const root = document.getElementById('root');
@@ -168,43 +191,72 @@ function mount(): void {
   fontStyle.textContent = FONT_IMPORT_CSS;
   document.head.appendChild(fontStyle);
 
-  root.innerHTML = renderCabinet(d);
+  // VIEW state — the driver owns it (the Phase-B bootstrap will do the same).
+  const view: CabinetOptions = {};
+  let extraChat = ''; // fake-input echoes, so they survive a re-render
 
-  const chatSlot = root.querySelector('[data-cabinet-chat-slot]');
-  if (chatSlot) {
-    chatSlot.innerHTML = cannedChat(d);
-    chatSlot.scrollTop = chatSlot.scrollHeight;
-  }
+  const render = (): void => {
+    root.innerHTML = renderCabinet(d, view);
+    const chatSlot = root.querySelector('[data-cabinet-chat-slot]');
+    if (chatSlot) {
+      chatSlot.innerHTML = cannedChat(d) + extraChat;
+      chatSlot.scrollTop = chatSlot.scrollHeight;
+    }
+    fillSprites(root, DEFAULT_PACK);
+  };
+  render();
 
-  fillSprites(root, DEFAULT_PACK);
+  // All wiring is delegated on the persistent root, so it survives re-renders.
+  root.addEventListener('click', ev => {
+    const el = ev.target as HTMLElement;
 
-  // Fake input: echo the command into the log so typing "feels" right during look iteration.
-  const input = root.querySelector<HTMLInputElement>('.ds-cab-fakein');
-  input?.addEventListener('keydown', ev => {
-    if (ev.key !== 'Enter' || !input.value.trim() || !chatSlot) return;
-    chatSlot.insertAdjacentHTML('beforeend', command(input.value.trim()) + prose('<i>(mockup — no narrator here)</i>'));
-    chatSlot.scrollTop = chatSlot.scrollHeight;
-    input.value = '';
+    const tab = el.closest<HTMLElement>('.ds-cab-tab[data-cab-tab]');
+    if (tab) {
+      // Class-swap only (no re-render): keeps scroll positions and is what Phase B does.
+      view.activeTab = (tab.dataset.cabTab as CabinetOptions['activeTab']) ?? 'character';
+      root.querySelectorAll('.ds-cab-tab[data-cab-tab],.ds-cab-tile').forEach(n => n.classList.remove('ds-active'));
+      root.querySelectorAll(`[data-cab-tab="${view.activeTab}"]`).forEach(n => n.classList.add('ds-active'));
+      return;
+    }
+
+    const zoomBtn = el.closest<HTMLElement>('[data-map-zoom]');
+    if (zoomBtn) {
+      const mode = zoomBtn.dataset.mapZoom;
+      const cur = view.mapZoom ?? 1;
+      view.mapZoom =
+        mode === 'fit' ? 1 : Math.min(ZOOM_MAX, Math.max(1, mode === 'in' ? cur * ZOOM_STEP : cur / ZOOM_STEP));
+      // Live-apply via the CSS var — no re-render, so the scroll/pan position survives.
+      root.querySelector<HTMLElement>('.ds-cab-mapwrap')?.style.setProperty('--ds-map-zoom', String(view.mapZoom));
+      return;
+    }
+
+    if (el.closest('[data-cabinet-exit]')) {
+      alert('In SillyTavern this returns you to the normal chat.');
+    }
   });
 
-  const exit = root.querySelector('[data-cabinet-exit]');
-  exit?.addEventListener('click', () => alert('In SillyTavern this returns you to the normal chat.'));
+  root.addEventListener('change', ev => {
+    const sel = (ev.target as HTMLElement).closest<HTMLSelectElement>('[data-map-depth]');
+    if (!sel) return;
+    view.mapDepth = Number(sel.value);
+    render(); // the map SVG is depth-filtered at render time
+  });
 
-  // Layout debug (headless screenshot runs): computed geometry of the key boxes.
-  const dbg = (label: string, el: Element | null): void => {
-    if (!el) return console.log(`[mockup] ${label}: MISSING`);
-    const cs = getComputedStyle(el as HTMLElement);
-    const r = (el as HTMLElement).getBoundingClientRect();
-    console.log(
-      `[mockup] ${label}: ${Math.round(r.width)}x${Math.round(r.height)} display=${cs.display} flex=${cs.flex} minH=${cs.minHeight} overflow=${cs.overflow}`,
-    );
-  };
-  console.log(`[mockup] stylesheets=${document.styleSheets.length}`);
-  dbg('pane.viewport', root.querySelector('.ds-cab-viewport'));
-  dbg('card.viewport', root.querySelector('.ds-cab-viewport > div'));
-  dbg('scene', root.querySelector('[data-viewport]'));
-  dbg('pane.char', root.querySelector('.ds-cab-char'));
-  dbg('card.char', root.querySelector('.ds-cab-char > div'));
+  // Fake input: echo the command into the log so typing "feels" right during look iteration.
+  root.addEventListener('keydown', ev => {
+    const input = (ev.target as HTMLElement).closest<HTMLInputElement>('.ds-cab-fakein');
+    if (!input || (ev as KeyboardEvent).key !== 'Enter' || !input.value.trim()) return;
+    extraChat += command(input.value.trim()) + prose('<i>(mockup — no narrator here)</i>');
+    const chatSlot = root.querySelector('[data-cabinet-chat-slot]');
+    if (chatSlot) {
+      chatSlot.insertAdjacentHTML(
+        'beforeend',
+        command(input.value.trim()) + prose('<i>(mockup — no narrator here)</i>'),
+      );
+      chatSlot.scrollTop = chatSlot.scrollHeight;
+    }
+    input.value = '';
+  });
 }
 
 mount();
