@@ -10,6 +10,8 @@
     "build:dawnlike": "node tools/dawnlike/build-pack.mjs",
     "build:mockup": "node tools/build-mockup.mjs",
     "build:spike": "node tools/build-spike.mjs",
+    "build:mobile-mockup": "node tools/build-mobile-mockup.mjs",
+    "build:mobile-spike": "node tools/build-mobile-spike.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
