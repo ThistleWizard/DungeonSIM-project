@@ -406,7 +406,14 @@ After M7 fills the viewport, the shippable Gold Box core (M1–M8) is complete. 
   **Working plan:** DawnLike for item icons (inventory) + a front-facing DB16 bestiary (Lucky Bestiary the leading candidate) for the viewport; Kenney Roguelike/RPG as the CC0 shippable fallback. Gold Box rips remain a local-only personal option the pack-agnostic system supports but the shipped build must not bundle.
 
 **§13 cartridge system v1 slice — built test-first on branch `cartridges` (spec:
-`DungeonState-cartridges-spec.md`); NOT yet live-verified.** The conditional-injection system exists:
+`DungeonState-cartridges-spec.md`); LIVE-VERIFIED in SillyTavern (2026-07-02) and merged to `main`.**
+All six live tests passed: chargen class activation (+ Fighter control), the Light spell riding the
+light economy end-to-end (tick-down → dark → recast `_2`), region load / self-perpetuation (model
+stamps new rooms unprompted) / unload-reload round-trip, faction standing single-point change on a
+witnessed act (a fleeing goblin) that persists across the region round-trip and clamps, rewind
+consistency (delete→0 / rerun→−1, sections re-render from the rewound tree), and §16 tone holding.
+Deferred v1.1 CONTENT follow-up (not engine): `CLASS_MAGE.rules` should pick a lane for offensive
+spells in combat (the model dithers on Magic Missile). The conditional-injection system exists:
 `src/library.ts` (data-only cartridge format + `DEFAULT_LIBRARY` — `class.mage`, whose Light spell rides
 the script-owned light economy as an inserted `fuel`+`lit` item, and `region.dwarven_mines`, factions +
 clamped standing) and `src/cartridges.ts` (pure derived-only selection over class / region / condition

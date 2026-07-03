@@ -256,7 +256,20 @@ the TTRPG depth layer (§13).
   silhouettes (hash variety) that stay stable turn-to-turn, descriptors shift the art, the
   lock holds across swipes, and darkness / nothing-faced shows an empty viewport. M7 PASSED.
 - **§13 cartridge system v1 (branch `cartridges`, spec'd in `DungeonState-cartridges-spec.md`) —
-  built test-first, NOT yet live-verified.** Conditional injection: authored RULES live outside
+  built test-first, and LIVE-VERIFIED in SillyTavern (2026-07-02), merged to `main`.** All six
+  live tests passed: class cartridge activates at chargen (Mage seeds `player.spells`, `[CLASS
+  RULES]` injects; Fighter control clean); the Light spell rides the script-owned light economy
+  end-to-end (conjured light ticks 20→0 with zero model bookkeeping, room goes dark, recast bumps
+  to `_2`); the region cartridge loads on entry, SELF-PERPETUATES (the model stamps new rooms
+  `region:'dwarven_mines'` unprompted), and unloads/reloads on the room round-trip; faction
+  standing changes by a single point on a witnessed act (a fleeing goblin reported the attack →
+  one `_.add('factions.gravemaw_goblins', -1)`, no per-turn drift), renders `-1 (wary)`, and
+  survives leaving/re-entering the region; rewind is consistent (delete the standing-add turn →
+  back to 0, rerun → −1, sections re-render from the rewound tree); and the §16 tone held all
+  session (indifferent world, no quest-nagging, no cast-steering). One deferred v1.1 CONTENT
+  follow-up (not engine): the `class.mage` cartridge doesn't pick a lane for offensive spells in
+  combat, so the model dithers/fudges on Magic Missile — a one-line fix in `CLASS_MAGE.rules`.
+  Conditional injection: authored RULES live outside
   the per-chat state and inject only when a trigger in validated state is live (context cost
   scales with where you ARE, not how much game EXISTS). Mirrors the pack/sprites split:
   `src/library.ts` = CONTENT (data-only `Cartridge` format — trigger + rules-text + declarative
