@@ -8,6 +8,8 @@
     "build:script": "node tools/build-script.mjs",
     "dawnlike:contact": "node tools/dawnlike/contact.mjs",
     "build:dawnlike": "node tools/dawnlike/build-pack.mjs",
+    "build:mockup": "node tools/build-mockup.mjs",
+    "build:spike": "node tools/build-spike.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",

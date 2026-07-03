@@ -1,5 +1,12 @@
 # DungeonState — M9 spec: "The Cabinet" (full Gold Box screen shell)
 
+> **STATUS (2026-07-02, branch `m9-cabinet`): BUILT — Phases A+B done, headless-spike-verified,
+> awaiting live ST verification.** Layout evolved during Phase-A review to "map-forward": big
+> automap (zoom + depth selector) top-right over tabbed Character/Items; the input choice
+> resolved to rehoming `#sheld` WHOLE (native input rides along — no custom-input seam in v1).
+> Spike harness: `npm run build:spike` → `dist/cabinet-spike.html#on|cycle|broken`. See
+> CLAUDE.md "M9" status entry for the full build record.
+
 **Status: post-shippable-core. The grail, deliberately last.** This is the most impressive and most RISKY thing on the roadmap — it's the only milestone that reaches into SillyTavern's INTERNALS rather than adding alongside them. Do it AFTER the engine + content + restyle are stable, behind a toggle, desktop-only with a plain-chat fallback. The restyle (separate, done) already gets ~80% of the "it's a real game" look at ~5% of this risk; M9 is the last 20% of immersion at most of the risk.
 
 ## The vision
