@@ -424,6 +424,22 @@ runtime like the sprite pack. Preset teaches: obey injected rules, caster spell 
 §16-framed two-line region index + stamping rule. Deferred by the spec: latching, a depth-range axis,
 `/spellbook` wiring, JSON-manifest libraries, all further content.
 
+**Mobile shell — built test-first on branch `mobile-shell` (spec:
+`DungeonState-mobile-shell-spec.md`, design: `DungeonState-mobile-shell-design.md`);
+spike/mockup-verified HEADLESS, awaiting the owner's PHONE live-verify
+(`HANDOVER-mobile-shell-livetest.md`).** The mobile-primary presentation pivot: a drawer/tab shell
+COEXISTING with ST's native chat (72px always-on Viewport strip + native chat + native input +
+summonable Map/Char/Items drawers that cover only the chat region — chat never covered at rest;
+no `#sheld` reparenting, our nodes insert in-flow and inherit ST's solved keyboard handling).
+One shared sticky shell wish (`ds-shell-on`, migrating `ds-cabinet-on`) width-banded across the
+Cabinet (≥1024px) and the mobile shell (<1024px), so crossing the breakpoint swaps mounts instead
+of dropping to plain chat; the M8 Display panel stays a separate desktop dock. `style.ts` gained
+the additive mobile readability/touch/safe-area track (44px targets, env() insets, a drawer-scoped
+legibility floor — legibility wins over pixel-authenticity at 6"). Pure renderers, schema, applier,
+parser and preset untouched; all 7 phone-viewport spike scenarios + the M9 cabinet spike regression
+pass headless (screenshots in `mobile-shell-shots/`). The Cabinet keeps its "done" status with a
+desktop-only asterisk; chargen (next) builds natively mobile-first inside this shell.
+
 **The shippable v1 target (the line that defines "done"):** character lifecycle (chargen→descent→permadeath, working) + authoritative state (M1–M5, done) + Gold Box four-panel view (M6→M7→M8) + content polish so a stranger gets it unaided. Everything below is v1.1+ richness, deliberately deferred:
 
 - **§13 conditional-injection / content-cartridge architecture** — the unifying system for expandable depth: per-class rules cartridges (cantrips, spells, abilities), location cartridges (regional bestiary/loot/factions, e.g. dwarven_mines), within-cartridge branching via schema state, lock/portal gameplay as triggered cartridges. *The v1 SYSTEM slice + minimal content (class.mage, region.dwarven_mines) is now built — see the status entry above; what stays here is library GROWTH (more classes, more regions, lock/portal cartridges), which is v1.1+.* Additive token cost: context scales with where you are, not how much game exists.

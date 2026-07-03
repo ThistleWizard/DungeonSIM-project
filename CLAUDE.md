@@ -342,6 +342,37 @@ the TTRPG depth layer (§13).
     version-sensitive seams (ST input→send path, clean restore) both held. Deferred polish:
     the DOS-look styling of the rehomed `#form_sheld`/`#send_textarea`.
 
+- **Mobile shell (branch `mobile-shell`; spec'd in `DungeonState-mobile-shell-spec.md`, design in
+  `DungeonState-mobile-shell-design.md`) — BUILT test-first, spike/mockup-verified HEADLESS;
+  **awaiting the owner's PHONE live-verify** (`HANDOVER-mobile-shell-livetest.md`) — do NOT call
+  it live-verified.** The mobile-primary pivot: drawer/tab over ST's native chat (mount strategy
+  spec-DECIDED; no `#sheld` reparenting — that stays the Cabinet's desktop move). `src/mobile.ts`,
+  the usual two-layer split: **`renderMobileShell(d, {activeDrawer})` (pure)** — a 72px always-on
+  Viewport strip (`renderViewport` reused byte-identical, reshaped by scoped structural CSS over
+  `panel()`, the M9 pattern), a summonable drawer (Map/Char/Items tiles = existing renderers,
+  class-swap tabs, header ✕) that overlays ONLY the chat region, and a 48px tab bar; view state is
+  driver-owned, rewind untouched. **`bootstrapMobile` (guarded)** inserts OUR nodes IN-FLOW into
+  `#sheld` (strip as first child, bar before `#form_sheld`) so they inherit ST's solved
+  soft-keyboard layout — ST's nodes never move; the drawer is the only overlay (absolute in
+  `#sheld`, measured offsets, re-measured on refresh/resize); fail-safe engage/disengage incl.
+  a restorable `viewport-fit=cover` meta tweak; "Mobile" button (`appendInexistentScriptButtons`)
+  + `/mobile`; `display.setVisible(false)` exclusion; rides the runtime `onRefresh` bus.
+  **The adaptive-mount reframe:** `createShellWish` — ONE shared sticky wish (`ds-shell-on`,
+  migrating legacy `ds-cabinet-on`) width-banded across the two shells (Cabinet ≥1024px, mobile
+  <1024px = `CABINET_BREAKPOINT`, imported not duplicated). Bands are exclusive by construction,
+  so crossing the breakpoint SWAPS mounts instead of dropping to plain chat, and mutual exclusion
+  needs no cross-calls; `bootstrapCabinet` gained an optional `wish` param (absent ⇒ private
+  legacy wish, byte-identical M9 behavior — its spike still passes 4/4). `style.ts` gained
+  `MOBILE_TRACK_CSS` (additive): ≥44px tap targets, `touch-action:manipulation`, safe-area
+  `env()` with 0px fallbacks, and a drawer-scoped legibility floor over the renderers' inline
+  10–12px sizes (legibility beats pixel-authenticity at 6"). Harnesses mirror the Cabinet's at a
+  phone viewport: `npm run build:mobile-mockup` (`#rest|#map|#character|#inventory|#dark`) +
+  `npm run build:mobile-spike` (`#off|#on|#drawer|#cycle|#broken|#wide|#handoff`); all 7 spike
+  scenarios PASS headless (incl. the wide↔narrow Cabinet⇄mobile hand-off) and phone-viewport
+  screenshots live in `mobile-shell-shots/`. Renderers/schema/applier/parser/preset untouched.
+  Deferred: swipe-down dismissal, drawer map zoom, Spells tab (waits for `class-cartridges`),
+  default-ON on phones, native-input DOS skin, retiring `bootstrapDisplay`'s (now moot) narrow mode.
+
 ### The roadmap branches (kept isolated for clean playtest bug-attribution)
 Three in-flight branches off `m8-display`, each a distinct concern so a bug surfaces against one
 change-set: **`m8-display`** (PR #1) = deterministic — footer fix + M8 panel + items/light engine;
