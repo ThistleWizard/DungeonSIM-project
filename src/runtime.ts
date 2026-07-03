@@ -28,6 +28,7 @@ import { makeStore, processMessage, renderInjection, writeDungeon, type Variable
 import { bootstrapCabinet } from './cabinet.js';
 import { bootstrapCommands } from './commands.js';
 import { bootstrapDisplay } from './display.js';
+import { bootstrapMobile, createShellWish } from './mobile.js';
 import { embedFooter, renderFooter } from './footer.js';
 import { resolveSprites } from './sprites.js';
 import { DEFAULT_PACK, type SpritePack } from './pack.js';
@@ -315,12 +316,17 @@ function bootstrap(): void {
     // M7: the panel's viewport fills its sprite slot from the same pack the runtime locks against.
     const display = bootstrapDisplay(store, dawnlikeCharacterPack, warn);
     if (display) runtime.onRefresh(display.refresh);
-    // M9: the full-screen cabinet (default OFF, desktop-only, fail-safe). Takes the display
-    // handle for mutual exclusion; its data panes ride the same refresh bus as everything else.
-    const cabinet = bootstrapCabinet(store, dawnlikeCharacterPack, warn, display);
+    // M9 + mobile shell: ONE adaptive shell behind one shared sticky wish, width-banded —
+    // the Cabinet serves ≥1024px, the mobile drawer shell serves below it, so crossing the
+    // breakpoint swaps mounts instead of dropping to plain chat. Both take the display
+    // handle for mutual exclusion and ride the same refresh bus as everything else.
+    const wish = createShellWish((globalThis as any).localStorage);
+    const cabinet = bootstrapCabinet(store, dawnlikeCharacterPack, warn, display, wish);
     if (cabinet) runtime.onRefresh(cabinet.refresh);
+    const mobile = bootstrapMobile(store, dawnlikeCharacterPack, warn, display, wish);
+    if (mobile) runtime.onRefresh(mobile.refresh);
     console.info(
-      `[DungeonState] ${VERSION} — runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel, /cabinet shell).`,
+      `[DungeonState] ${VERSION} — runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel, /cabinet shell, /mobile shell).`,
     );
   } catch (err) {
     console.error('[DungeonState] failed to initialise:', err);

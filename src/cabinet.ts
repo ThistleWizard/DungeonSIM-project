@@ -26,6 +26,7 @@
  *     new opts; zoom also live-applies via the `--ds-map-zoom` CSS var on the wrap).
  */
 import { injectStyleOnce, renderViewport, type DisplayHandle } from './display.js';
+import type { ShellWish } from './mobile.js'; // type-only: no runtime cycle (mobile.ts imports our breakpoint)
 import { renderMap } from './map.js';
 import { renderInventory, renderSheet } from './sheet.js';
 import { type Dungeon } from './schema.js';
@@ -260,6 +261,7 @@ export function bootstrapCabinet(
   pack: SpritePack = DEFAULT_PACK,
   warn?: (m: string) => void,
   display?: DisplayHandle,
+  wish?: ShellWish,
 ): CabinetHandle | undefined {
   const g = globalThis as any;
   const win: Window | undefined = g.parent;
@@ -279,7 +281,36 @@ export function bootstrapCabinet(
 
   // Session view state (tab/zoom/depth) + engagement state.
   const view: CabinetOptions = {};
-  let desiredOn = g.localStorage?.getItem?.(CAB_ON_KEY) === '1'; // default OFF (§spec req 1)
+  // The on/off intent. When a SHARED wish is passed (the adaptive-mount model: one wish,
+  // width-banded across the Cabinet and the mobile shell), it is the single source of
+  // truth; otherwise a private legacy wish over the M9 key behaves exactly as before
+  // (default OFF, §spec req 1) — the spike and any direct caller see identical semantics.
+  const w: ShellWish =
+    wish ??
+    ((): ShellWish => {
+      let cur = g.localStorage?.getItem?.(CAB_ON_KEY) === '1';
+      const listeners: Array<(v: boolean) => void> = [];
+      return {
+        get: () => cur,
+        set: (v: boolean): void => {
+          if (v === cur) return;
+          cur = v;
+          try {
+            g.localStorage?.setItem?.(CAB_ON_KEY, v ? '1' : '0');
+          } catch {
+            /* session-only */
+          }
+          for (const fn of listeners) {
+            try {
+              fn(v);
+            } catch {
+              /* ignore */
+            }
+          }
+        },
+        onChange: fn => void listeners.push(fn),
+      };
+    })();
   let engaged = false;
   let sheldMarker: Comment | null = null; // where #sheld came from
   let formMarker: Comment | null = null; // where #form_sheld came from (inside #sheld)
@@ -344,27 +375,27 @@ export function bootstrapCabinet(
     }
   };
 
-  /** Reconcile desired ⨯ possible → actual. The resize listener and toggle both land here. */
+  /** Reconcile desired ⨯ possible → actual. The resize listener, wish changes and toggle
+   *  all land here. Below the breakpoint this mount stays out — with a shared wish, the
+   *  mobile shell's reconciler (same wish, complementary band) mounts there instead. */
   const reconcile = (): void => {
-    const want = desiredOn && isWide();
+    const want = w.get() && isWide();
     if (want && !engaged) {
-      if (!engage()) {
-        desiredOn = false; // engage refused/failed: drop the wish so we don't retry-loop
-        g.localStorage?.setItem?.(CAB_ON_KEY, '0');
-      }
+      if (!engage()) w.set(false); // engage refused/failed: drop the wish so we don't retry-loop
     } else if (!want && engaged) {
       disengage();
     }
   };
 
   const toggle = (): void => {
-    desiredOn = !desiredOn;
-    g.localStorage?.setItem?.(CAB_ON_KEY, desiredOn ? '1' : '0');
-    if (desiredOn && !isWide()) {
+    w.set(!w.get());
+    if (!wish && w.get() && !isWide()) {
+      // Legacy (private-wish) mode only: no mobile shell will pick this up below 1024.
       warn?.(`[DungeonState] cabinet is desktop-only (needs ≥${CABINET_BREAKPOINT}px) — will engage when wider.`);
     }
     reconcile();
   };
+  w.onChange(() => reconcile()); // a toggle on the OTHER mount's controls reaches us here
 
   /** Per-turn/rewind refresh: swap ONLY the data panes' contents (chat + input rows hold
    *  ST's rehomed nodes and must never be re-rendered). renderCabinet stays the single

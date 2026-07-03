@@ -98,6 +98,36 @@ export function panel(title: string, inner: string, opts: PanelOptions = {}): st
   );
 }
 
+// ---------------------------------------------------------------------------
+// MOBILE TRACK (additive — the mobile-shell readability/touch/safe-area rules).
+// Injected ONLY by bootstrapMobile and scoped entirely under the shell's own
+// `.ds-mob…` classes, so desktop chrome and ST itself are untouched. Kept here
+// (not in mobile.ts) because it is the project's shared "what legible means on
+// a phone" contract — the same reason the palette lives here.
+// ---------------------------------------------------------------------------
+export const MOBILE_TRACK_CSS =
+  // Type basics for the shell chrome: no iOS auto-inflation, readable line length.
+  `.ds-mob{-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}` +
+  // TOUCH: every interactive element is a >=44px target; manipulation kills the
+  // 300ms double-tap-zoom delay. Tap, never hover — there is no hover on glass.
+  `.ds-mob button{min-height:44px;touch-action:manipulation;cursor:pointer}` +
+  `.ds-mob-tab{min-width:44px;font-size:14px}` +
+  /* LEGIBILITY WINS: the Gold Box renderers carry inline 10–12px sizes that are
+     right at 27" and illegible at 6". The renderers stay untouched (hard rail),
+     so the floor is applied from OUTSIDE via attribute-substring overrides,
+     scoped to the drawer. Where pixel-authenticity fights legibility on a
+     phone, legibility wins — deliberately. */
+  `.ds-mob-drawer [style*="font-size:10px"]{font-size:12px!important}` +
+  `.ds-mob-drawer [style*="font-size:11px"]{font-size:13px!important}` +
+  `.ds-mob-drawer [style*="font-size:12px"]{font-size:14px!important}` +
+  `.ds-mob-drawer{line-height:1.35}` +
+  // SAFE AREAS: notch/home-bar gutters (0px fallbacks — if viewport-fit=cover is
+  // refused, env() reads 0 and nothing shifts). ST's own input handles the bottom
+  // inset; the bar's is a fallback for layouts where it ends up bottommost.
+  `.ds-mob-bar{padding-bottom:env(safe-area-inset-bottom,0px)}` +
+  `.ds-mob-strip,.ds-mob-bar,.ds-mob-drawer{` +
+  `padding-left:env(safe-area-inset-left,0px);padding-right:env(safe-area-inset-right,0px)}`;
+
 /* ---------------------------------------------------------------------------
  * MAP SYNC: map.ts keeps its own SVG color constants. To match this palette,
  * set there: bg→#0a0a18, room stroke→#c8a84a (gold), current-room→#f0d878,
