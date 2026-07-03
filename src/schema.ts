@@ -24,6 +24,24 @@ export const ConditionSchema = z.object({
   ticks: z.number().int().nullable(), // null = until-cured
 });
 
+// A spell the character KNOWS (§13 class cartridges). Only knowledge is tracked — casting
+// cost/effects are adjudicated through the existing engines (action resolution, conditions,
+// the light economy). The injected class cartridge renders this list; learning a spell is a
+// plain `_.insert('player.spells', {...})`. This is also the schema home that later unblocks
+// a /spellbook renderer. Additive + defaulted: pre-cartridge saves read back `[]`.
+export const SpellSchema = z.object({
+  id: z.string(), // stable snake_case id, e.g. "light"
+  name: z.string(),
+  circle: z.number().int().min(1).default(1), // 1..3 in play; higher = harder + uglier miscasts
+  notes: z.string().default(''),
+});
+
+// Faction standing bounds (§13 region cartridges). Standing is a signed integer the applier
+// clamps so the cartridge rules-text can speak in stable threshold words (hostile/wary/
+// neutral/tolerated/trusted — see standingLabel in cartridges.ts).
+export const FACTION_MIN = -5;
+export const FACTION_MAX = 5;
+
 // A world OBJECT. The SAME shape lives in `player.inventory` (carried) and in a room's
 // `contents` (on the floor) — "drop"/"pick up" is just moving the object between those two
 // arrays (see the `move` command), so its state (lit torch, charged wand, equipped blade)
@@ -111,6 +129,13 @@ export const RoomSchema = z.object({
   // `Light:` source, with no ticks). Additive + defaulted, so existing saved rooms read back as
   // ordinary dark rooms.
   ambient_light: z.string().default(''),
+
+  // Region stamp (§13 cartridge trigger). A non-empty id (e.g. 'dwarven_mines') marks this room
+  // as part of an authored region; the matching region cartridge's rules inject while the player
+  // stands here. Set at room creation via the room-add `_.assign` (like ambient_light/depth) —
+  // deliberately NOT in the mutable-room-fields whitelist, so append-only discipline holds.
+  // '' (default) = no region; existing saved rooms read back unstamped.
+  region: z.string().default(''),
 
   effects: z.array(RoomEffectSchema).default([]),
   visited: z.boolean().default(true),
@@ -201,6 +226,8 @@ export const DungeonSchema = z.object({
         .prefault({}),
       skills: z.record(z.string(), SkillSchema).default({}),
       conditions: z.array(ConditionSchema).default([]),
+      // Spells KNOWN (§13 class cartridges). Empty for non-casters and pre-cartridge saves.
+      spells: z.array(SpellSchema).default([]),
       location: z.string().default('R01'),
     })
     .prefault({}),
@@ -213,6 +240,13 @@ export const DungeonSchema = z.object({
 
   // Canonical mob types: visual fragment + base stats. Append-only.
   bestiary: z.record(z.string(), BestiaryEntrySchema).default({}),
+
+  // Faction standing (§13 region cartridges): faction id -> signed integer, clamped by the
+  // applier to [FACTION_MIN, FACTION_MAX]. Root-level (not per-region) because factions can
+  // outlive a region — the dwarves remember you above ground. `_.add('factions.<id>', ±1)`
+  // starting from a missing key initialises at 0 (the applier's numeric-add semantics), so
+  // there is no seeding step for the model to forget. Additive + defaulted: `{}` on old saves.
+  factions: z.record(z.string(), z.number().int()).default({}),
 
   combat: z
     .object({
@@ -230,6 +264,7 @@ export type Room = z.infer<typeof RoomSchema>;
 export type Exit = z.infer<typeof ExitSchema>;
 export type Item = z.infer<typeof ItemSchema>;
 export type InventoryItem = Item;
+export type Spell = z.infer<typeof SpellSchema>;
 export type CombatMob = z.infer<typeof CombatMobSchema>;
 
 /**

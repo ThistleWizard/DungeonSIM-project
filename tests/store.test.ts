@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DungeonSchema } from '../src/schema.js';
-import { loadDungeon, makeStore, processMessage } from '../src/store.js';
+import { loadDungeon, makeStore, processMessage, renderInjection } from '../src/store.js';
+import type { CartridgeLibrary } from '../src/library.js';
 
 describe('processMessage — full per-turn pipeline', () => {
   it('parses a model message, applies mutations, and persists under the dungeon key', () => {
@@ -80,5 +81,47 @@ describe('loadDungeon', () => {
     const broken = loadDungeon({ dungeon: { meta: { turn: 'not-a-number' } } }, m => warns.push(m));
     expect(warns.some(w => w.startsWith('[DungeonState]'))).toBe(true);
     expect((broken as any).meta.turn).toBe('not-a-number');
+  });
+});
+
+describe('renderInjection — cartridge sections (§13)', () => {
+  const LIB: CartridgeLibrary = {
+    id: 'test-lib',
+    name: 'Test Library',
+    cartridges: [
+      {
+        id: 'region.test_mines',
+        title: 'The Test Mines',
+        trigger: { kind: 'region', match: 'test_mines' },
+        rules: 'REGION RULES TEXT.',
+      },
+    ],
+  };
+  const storeAt = (location: string) =>
+    makeStore(
+      () => ({
+        dungeon: DungeonSchema.parse({
+          player: { location },
+          rooms: {
+            R01: { id: 'R01', name: 'Entry' },
+            R05: { id: 'R05', name: 'Gallery', region: 'test_mines' },
+          },
+        }),
+      }),
+      () => {},
+    );
+
+  it('appends a live cartridge section after the state block', () => {
+    const out = renderInjection(storeAt('R05'), undefined, LIB);
+    expect(out.startsWith('[CURRENT STATE')).toBe(true); // state block stays the opener
+    expect(out).toContain('[REGION RULES — The Test Mines]');
+    expect(out).toContain('REGION RULES TEXT.');
+    expect(out.indexOf('[CURRENT STATE')).toBeLessThan(out.indexOf('[REGION RULES'));
+  });
+
+  it('omits dormant cartridges (unstamped room → plain state block)', () => {
+    const out = renderInjection(storeAt('R01'), undefined, LIB);
+    expect(out).not.toContain('[REGION RULES');
+    expect(out.startsWith('[CURRENT STATE')).toBe(true);
   });
 });

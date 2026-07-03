@@ -405,9 +405,28 @@ After M7 fills the viewport, the shippable Gold Box core (M1–M8) is complete. 
 
   **Working plan:** DawnLike for item icons (inventory) + a front-facing DB16 bestiary (Lucky Bestiary the leading candidate) for the viewport; Kenney Roguelike/RPG as the CC0 shippable fallback. Gold Box rips remain a local-only personal option the pack-agnostic system supports but the shipped build must not bundle.
 
+**§13 cartridge system v1 slice — built test-first on branch `cartridges` (spec:
+`DungeonState-cartridges-spec.md`); LIVE-VERIFIED in SillyTavern (2026-07-02) and merged to `main`.**
+All six live tests passed: chargen class activation (+ Fighter control), the Light spell riding the
+light economy end-to-end (tick-down → dark → recast `_2`), region load / self-perpetuation (model
+stamps new rooms unprompted) / unload-reload round-trip, faction standing single-point change on a
+witnessed act (a fleeing goblin) that persists across the region round-trip and clamps, rewind
+consistency (delete→0 / rerun→−1, sections re-render from the rewound tree), and §16 tone holding.
+Deferred v1.1 CONTENT follow-up (not engine): `CLASS_MAGE.rules` should pick a lane for offensive
+spells in combat (the model dithers on Magic Missile). The conditional-injection system exists:
+`src/library.ts` (data-only cartridge format + `DEFAULT_LIBRARY` — `class.mage`, whose Light spell rides
+the script-owned light economy as an inserted `fuel`+`lit` item, and `region.dwarven_mines`, factions +
+clamped standing) and `src/cartridges.ts` (pure derived-only selection over class / region / condition
+axes + renderer; no latching, so cartridge injection is rewind-correct for free). Additive schema homes:
+`player.spells`, root `factions` (applier-clamped ±5), `rooms.*.region` stamp. Live sections
+(`[CLASS RULES — …]` etc.) append to the `[CURRENT STATE]` injection; the library threads through the
+runtime like the sprite pack. Preset teaches: obey injected rules, caster spell seeding at chargen, a
+§16-framed two-line region index + stamping rule. Deferred by the spec: latching, a depth-range axis,
+`/spellbook` wiring, JSON-manifest libraries, all further content.
+
 **The shippable v1 target (the line that defines "done"):** character lifecycle (chargen→descent→permadeath, working) + authoritative state (M1–M5, done) + Gold Box four-panel view (M6→M7→M8) + content polish so a stranger gets it unaided. Everything below is v1.1+ richness, deliberately deferred:
 
-- **§13 conditional-injection / content-cartridge architecture** — the unifying system for expandable depth: per-class rules cartridges (cantrips, spells, abilities), location cartridges (regional bestiary/loot/factions, e.g. dwarven_mines), within-cartridge branching via schema state, lock/portal gameplay as triggered cartridges. Build the SYSTEM post-M8; ship with class flavor + ONE polished region; full library is v1.1+. Additive token cost: context scales with where you are, not how much game exists.
+- **§13 conditional-injection / content-cartridge architecture** — the unifying system for expandable depth: per-class rules cartridges (cantrips, spells, abilities), location cartridges (regional bestiary/loot/factions, e.g. dwarven_mines), within-cartridge branching via schema state, lock/portal gameplay as triggered cartridges. *The v1 SYSTEM slice + minimal content (class.mage, region.dwarven_mines) is now built — see the status entry above; what stays here is library GROWTH (more classes, more regions, lock/portal cartridges), which is v1.1+.* Additive token cost: context scales with where you are, not how much game exists.
 - **Lock gameplay** — overcoming `pickable`/`magical`/`barred`/`sealed` (lockpick/knock/bash/remote-mechanism). Pairs with §13. M6 renders locks once revealed; doesn't resolve them.
 - **Enter/portal/vertical gameplay** — `enter` that spawns a deeper level (NetHack Gnomish-Mines trap) vs same-area teleport (Ultima Underworld II portal). Surface fiction (`type`) is independent of interior wiring (`category`); the divergence is a design tool (a ritual circle that's secretly a trapdoor to depth 3). M6 renders these as markers; doesn't spawn the destinations.
 - **Graduated lock discovery** — binary (one interaction reveals full lock nature) for now.

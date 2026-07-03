@@ -20,7 +20,9 @@
  *   // or inject at low depth on GENERATION_STARTED via Tavern Helper's inject API.
  */
 import { applyCommands, type ApplyOptions, type ApplyResult } from './applier.js';
+import { renderActiveCartridges } from './cartridges.js';
 import { formatStateBlock } from './inject.js';
+import { DEFAULT_LIBRARY, type CartridgeLibrary } from './library.js';
 import { extractCommands } from './parser.js';
 import { type Dungeon, DungeonSchema, ROOT_KEY, emptyDungeon } from './schema.js';
 
@@ -90,7 +92,19 @@ export function processMessage(store: VariableStore, message: string, opts: Appl
   return result;
 }
 
-/** Render the compact [CURRENT STATE] block for prompt injection (design §6). */
-export function renderInjection(store: VariableStore, warn?: (m: string) => void): string {
-  return formatStateBlock(loadDungeon(store.read() ?? {}, warn));
+/**
+ * Render the injected prompt (design §6 + §13): the compact [CURRENT STATE] block,
+ * followed by any LIVE cartridge sections ([CLASS RULES — …] / [REGION RULES — …] /
+ * [CONDITION RULES — …]) selected from the library by the current tree. One string,
+ * one injection, one refresh path — so cartridges are rewind-correct for free.
+ */
+export function renderInjection(
+  store: VariableStore,
+  warn?: (m: string) => void,
+  library: CartridgeLibrary = DEFAULT_LIBRARY,
+): string {
+  const d = loadDungeon(store.read() ?? {}, warn);
+  const cartridges = renderActiveCartridges(d, library);
+  const state = formatStateBlock(d);
+  return cartridges ? `${state}\n\n${cartridges}` : state;
 }
