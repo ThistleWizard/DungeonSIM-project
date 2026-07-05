@@ -85,6 +85,20 @@ describe('selectCartridges — derived-only selection', () => {
     expect(selectCartridges(d, LIB)).toEqual([]);
   });
 
+  it('matches any alias when a trigger carries several (case-insensitive), still exact-only', () => {
+    const aliased: CartridgeLibrary = {
+      id: 'a',
+      name: 'a',
+      cartridges: [{ id: 'class.thief', title: 'T', trigger: { kind: 'class', match: ['Thief', 'Rogue'] }, rules: 'X' }],
+    };
+    for (const cls of ['Thief', 'Rogue', 'thief', 'ROGUE']) {
+      const d = DungeonSchema.parse({ player: { class: cls } });
+      expect(selectCartridges(d, aliased).map(c => c.id)).toEqual(['class.thief']);
+    }
+    const near = DungeonSchema.parse({ player: { class: 'Rogue Knight' } });
+    expect(selectCartridges(near, aliased)).toEqual([]);
+  });
+
   it('multiple cartridges live at once, in library order', () => {
     const d = inMines({ class: 'Mage', conditions: [{ name: 'Cursed', ticks: 3 }] });
     expect(selectCartridges(d, LIB).map(c => c.id)).toEqual(['class.mage', 'region.test_mines', 'condition.cursed']);
@@ -119,6 +133,26 @@ describe('renderCartridges — the injected sections', () => {
       },
     });
     expect(renderCartridges([classCart], learned)).toContain('Spells known: Light (circle 1), Ember (circle 2)');
+  });
+
+  it('renders tracked precepts for a showPrecepts cartridge (and "none recorded" when empty/absent)', () => {
+    const preceptCart: Cartridge = {
+      id: 'class.cleric',
+      title: 'The Called',
+      trigger: { kind: 'class', match: 'Cleric' },
+      rules: 'DIVINE RULES TEXT.',
+      showPrecepts: true,
+    };
+    const sworn = DungeonSchema.parse({
+      player: { class: 'Cleric', precepts: ['Shelter the dead', 'Cleanse the desecrated'] },
+    });
+    expect(renderCartridges([preceptCart], sworn)).toContain('Precepts: Shelter the dead | Cleanse the desecrated');
+    const bare = DungeonSchema.parse({ player: { class: 'Cleric' } });
+    expect(renderCartridges([preceptCart], bare)).toContain('Precepts: none recorded');
+    // A pre-precepts save (field absent entirely) renders the same, never throws.
+    const old = DungeonSchema.parse({ player: { class: 'Cleric' } }) as Dungeon;
+    delete (old.player as Partial<Dungeon['player']>).precepts;
+    expect(renderCartridges([preceptCart], old)).toContain('Precepts: none recorded');
   });
 
   it('renders live faction standings with threshold labels; a missing key reads 0 (neutral)', () => {
@@ -161,8 +195,14 @@ describe('standingLabel — the threshold words', () => {
 // ---------- the shipped library (content anchors, so an edit can't silently drop the engine tie-ins) ----------
 
 describe('DEFAULT_LIBRARY — shipped content', () => {
-  it('ships exactly the v1 scope: class.mage + region.dwarven_mines', () => {
-    expect(DEFAULT_LIBRARY.cartridges.map(c => c.id).sort()).toEqual(['class.mage', 'region.dwarven_mines']);
+  it('ships the four chargen classes + the region', () => {
+    expect(DEFAULT_LIBRARY.cartridges.map(c => c.id).sort()).toEqual([
+      'class.cleric',
+      'class.fighter',
+      'class.mage',
+      'class.thief',
+      'region.dwarven_mines',
+    ]);
   });
 
   it('class.mage triggers on the chargen class string and teaches the light-economy tie-in', () => {
@@ -175,6 +215,60 @@ describe('DEFAULT_LIBRARY — shipped content', () => {
     // and learning a spell writes the tracked player.spells home.
     expect(cart.rules).toContain('lit:true');
     expect(cart.rules).toContain("_.insert('player.spells'");
+    // v1.1: the offense lane — attack spells resolve through the combat engine, no dithering.
+    expect(cart.rules).toContain('ATTACK SPELLS');
+    expect(cart.rules.toLowerCase()).toContain('in place of the weapon skill');
+  });
+
+  it('class.fighter teaches stance + Second Wind as tracked conditions (ticks:null, explicit remove)', () => {
+    const fighter = DungeonSchema.parse({ player: { class: 'Fighter' } });
+    const picked = selectCartridges(fighter, DEFAULT_LIBRARY);
+    expect(picked.map(c => c.id)).toEqual(['class.fighter']);
+    const cart = picked[0];
+    // Conditions do not auto-expire yet: everything is ticks:null + explicit _.remove.
+    expect(cart.rules).toContain("{name:'stance: guarded', ticks:null}");
+    expect(cart.rules).toContain("_.remove('player.conditions', 'stance: <old>')");
+    expect(cart.rules).toContain("{name:'winded', ticks:null}");
+    expect(cart.rules).toContain("_.remove('player.conditions', 'winded')");
+    expect(cart.rules).toContain("_.add('player.hp.cur'");
+  });
+
+  it('class.thief (aliased to Rogue) teaches hidden-as-condition and traps-as-state', () => {
+    for (const cls of ['Thief', 'Rogue']) {
+      const d = DungeonSchema.parse({ player: { class: cls } });
+      expect(selectCartridges(d, DEFAULT_LIBRARY).map(c => c.id)).toEqual(['class.thief']);
+    }
+    const cart = DEFAULT_LIBRARY.cartridges.find(c => c.id === 'class.thief')!;
+    expect(cart.rules).toContain("{name:'hidden', ticks:null}");
+    expect(cart.rules).toContain("_.remove('player.conditions', 'hidden')");
+    // A spotted trap is authored into room contents at the existing kind:'trap' home.
+    expect(cart.rules).toContain("kind:'trap'");
+    expect(cart.rules).toContain("_.insert('rooms.<id>.contents'");
+  });
+
+  it('class.cleric (aliased to Priest) wires favor to factions.faith and renders precepts + standing', () => {
+    for (const cls of ['Cleric', 'Priest']) {
+      const d = DungeonSchema.parse({ player: { class: cls } });
+      expect(selectCartridges(d, DEFAULT_LIBRARY).map(c => c.id)).toEqual(['class.cleric']);
+    }
+    const cart = DEFAULT_LIBRARY.cartridges.find(c => c.id === 'class.cleric')!;
+    expect(cart.showSpells).toBe(true);
+    expect(cart.showPrecepts).toBe(true);
+    expect(cart.factions).toEqual(['faith']);
+    // Mechanical anchors: favor rides the applier-clamped factions home; divine light
+    // rides the conjured-light economy; learning writes player.spells.
+    expect(cart.rules).toContain("_.add('factions.faith'");
+    expect(cart.rules).toContain('lit:true');
+    expect(cart.rules).toContain("_.insert('player.spells'");
+    // End-to-end render: precepts + faith standing appear in the injected section.
+    const sworn = DungeonSchema.parse({
+      player: { class: 'Cleric', precepts: ['Cleanse the desecrated'] },
+      factions: { faith: -1 },
+    });
+    const out = renderCartridges(selectCartridges(sworn, DEFAULT_LIBRARY), sworn);
+    expect(out).toContain('[CLASS RULES — The Called]');
+    expect(out).toContain('Precepts: Cleanse the desecrated');
+    expect(out).toContain('faith -1 (wary)');
   });
 
   it('region.dwarven_mines triggers on the region stamp and teaches standing mutations', () => {
@@ -194,11 +288,18 @@ describe('DEFAULT_LIBRARY — shipped content', () => {
     expect(out).toContain('deep_dwarves 0 (neutral)');
   });
 
-  it('§16 anti-railroading framing is present in both cartridges (affordance, permission to stay silent)', () => {
-    const mage = DEFAULT_LIBRARY.cartridges.find(c => c.id === 'class.mage')!;
+  it('§16 anti-railroading framing is present in every cartridge (affordance, permission to stay silent)', () => {
+    for (const id of ['class.mage', 'class.fighter', 'class.thief', 'class.cleric']) {
+      const cart = DEFAULT_LIBRARY.cartridges.find(c => c.id === id)!;
+      expect(cart.rules.toLowerCase()).toContain('never steer');
+    }
     const mines = DEFAULT_LIBRARY.cartridges.find(c => c.id === 'region.dwarven_mines')!;
-    expect(mage.rules.toLowerCase()).toContain('never steer');
     expect(mines.rules.toLowerCase()).toContain('not a quest');
     expect(mines.rules.toLowerCase()).toContain('never nudge');
+  });
+
+  it('player.precepts is additive + defaulted: a pre-precepts tree parses to []', () => {
+    const old = DungeonSchema.parse({ player: { name: 'Old Save', class: 'Priest' } });
+    expect(old.player.precepts).toEqual([]);
   });
 });

@@ -228,6 +228,10 @@ export const DungeonSchema = z.object({
       conditions: z.array(ConditionSchema).default([]),
       // Spells KNOWN (§13 class cartridges). Empty for non-casters and pre-cartridge saves.
       spells: z.array(SpellSchema).default([]),
+      // Precepts a faith-bound class (Cleric) must maintain — short tenet strings, seeded at
+      // chargen via plain `_.insert('player.precepts', '<tenet>')` and rendered every turn by
+      // the class cartridge (showPrecepts). Additive + defaulted: old saves read back `[]`.
+      precepts: z.array(z.string()).default([]),
       location: z.string().default('R01'),
     })
     .prefault({}),

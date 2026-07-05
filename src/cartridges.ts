@@ -37,26 +37,27 @@ export function standingLabel(n: number): string {
  * (loadDungeon keeps a raw tree when validation fails) — never throws, just misses.
  */
 export function matchesTrigger(d: Dungeon, t: CartridgeTrigger): boolean {
-  const want = t.match.toLowerCase();
+  // `match` may carry aliases (e.g. ['Thief','Rogue'] across a chargen rename) — any one hits.
+  const wants = (Array.isArray(t.match) ? t.match : [t.match]).map(m => m.toLowerCase());
   switch (t.kind) {
     case 'class': {
       // Exact (case-insensitive) match: the chargen classes are canonical strings; a
       // freeform class gets no cartridge (it was adjudicated its own kit at chargen).
       const c = d?.player?.class;
-      return typeof c === 'string' && c.toLowerCase() === want;
+      return typeof c === 'string' && wants.includes(c.toLowerCase());
     }
     case 'region': {
       // Live exactly while the player stands in a stamped room. '' (unstamped) never
       // matches, so an empty-match trigger cannot latch onto ordinary rooms.
       const loc = d?.player?.location;
       const region = loc && d?.rooms ? d.rooms[loc]?.region : undefined;
-      return typeof region === 'string' && region !== '' && region.toLowerCase() === want;
+      return typeof region === 'string' && region !== '' && wants.includes(region.toLowerCase());
     }
     case 'condition': {
       const conds = d?.player?.conditions;
       return (
         Array.isArray(conds) &&
-        conds.some(c => typeof (c as { name?: unknown })?.name === 'string' && c.name.toLowerCase() === want)
+        conds.some(c => typeof (c as { name?: unknown })?.name === 'string' && wants.includes(c.name.toLowerCase()))
       );
     }
     default:
@@ -89,6 +90,10 @@ export function renderCartridges(selected: Cartridge[], d: Dungeon): string {
       lines.push(
         `Spells known: ${spells.length ? spells.map(s => `${s.name} (circle ${s.circle ?? 1})`).join(', ') : 'none'}`,
       );
+    }
+    if (c.showPrecepts) {
+      const precepts = Array.isArray(d?.player?.precepts) ? d.player.precepts : [];
+      lines.push(`Precepts: ${precepts.length ? precepts.join(' | ') : 'none recorded'}`);
     }
     if (c.factions?.length) {
       const standings = d?.factions && typeof d.factions === 'object' ? d.factions : {};
