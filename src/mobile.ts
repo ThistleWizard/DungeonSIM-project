@@ -167,6 +167,18 @@ const MOBILE_STYLE =
   `.ds-mob-tile>div>div:first-child{display:none}` +
   // The automap: release the SVG's desktop max-width cap; fit the drawer width, scroll long.
   `.ds-mob-tile svg{width:100%;max-width:none!important;height:auto}` +
+  // LANDSCAPE on a short phone viewport: the fixed 72px strip + tab bar eat a third of the
+  // height, squeezing chat (and the open drawer) to a couple of lines. Compress the chrome so
+  // the text region breathes — strip halves, sprite shrinks to fit, bar/tile padding tightens.
+  // 44px touch targets (button min-height) are untouched. Placed after the base rules so it
+  // wins on source order; phone-only (tablets in landscape are taller than 450px). The drawer
+  // top/bottom follow automatically — the driver re-measures the strip on the orientation
+  // resize into --ds-mob-top. (Portrait and desktop are unaffected: additive, media-gated.)
+  `@media (orientation:landscape) and (max-height:450px){` +
+  `.ds-mob-strip{height:44px}` +
+  `.ds-mob-strip [data-sprite-slot] img{width:32px!important;height:32px!important}` +
+  `.ds-mob-bar{padding:3px 6px;gap:4px}` +
+  `.ds-mob-tile{padding:6px}}` +
   `</style>`;
 
 const TAB_LABEL: Record<DrawerId, string> = { map: 'Map', character: 'Character', inventory: 'Items' };
