@@ -7,6 +7,7 @@
  * stay in storage. That is the token win that lets the model stop re-emitting the
  * world. Pure function → unit-testable.
  */
+import { renderPresence } from './occupants.js';
 import type { Dungeon } from './schema.js';
 
 function exitLine(dir: string, e: { to: string | null; type: string; state?: string }): string {
@@ -37,6 +38,10 @@ export function formatStateBlock(d: Dungeon): string {
     lines.push(`You are in ${room.name} (${room.id}). Exits: ${exits}.`);
     const here = (room.contents ?? []).map(c => (c.qty > 1 ? `${c.name} x${c.qty}` : c.name));
     if (here.length) lines.push(`Here: ${here.join(', ')}`);
+    // Persistent agents (non-engaged; engaged ones render under Combat: below). Model-facing, so
+    // NOT darkness-gated — the model adjudicates the lurker it knows about.
+    const presence = renderPresence(d);
+    if (presence) lines.push(presence);
     const effects = (room.effects ?? []).map(e => (e.ticks != null ? `${e.name}(${e.ticks})` : e.name));
     if (effects.length) lines.push(`Room effects: ${effects.join(', ')}`);
   } else if (loc) {

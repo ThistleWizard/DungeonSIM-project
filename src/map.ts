@@ -193,12 +193,19 @@ function wrap(text: string, maxChars: number, maxLines: number): string[] | null
   return lines.length <= maxLines ? lines : null;
 }
 
-/** Player-known hover text for a room: name + (only if visited) a terse contents line. */
+/** Player-known hover text for a room: name + (only if visited) terse contents + figures lines.
+ *  The figures line answers "where was that merchant" — precisely the question fast-travel-by-click
+ *  needs answered. (Engaged-occupant filtering is deferred here: roomTitle has no combat context,
+ *  and threading it through renderMap's callers isn't worth it for a hover; the load-bearing
+ *  Present:/Figures: surfaces filter engaged correctly.) */
 function roomTitle(room: Room, isCurrent: boolean): string {
   const parts = [`${room.id} — ${room.name}`];
   if (isCurrent) parts.push('(you are here)');
   if (room.visited && room.contents.length > 0) {
     parts.push('Here: ' + room.contents.map(c => (c.qty > 1 ? `${c.name} ×${c.qty}` : c.name)).join(', '));
+  }
+  if (room.visited && room.occupants.length > 0) {
+    parts.push('Figures: ' + room.occupants.map(o => o.name).join(', '));
   }
   return esc(parts.join('  '));
 }

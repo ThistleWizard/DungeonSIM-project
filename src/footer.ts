@@ -12,6 +12,7 @@
  *
  * Pure functions → unit-testable. The runtime calls `renderFooter` then `embedFooter`.
  */
+import { renderFigures } from './occupants.js';
 import type { Dungeon } from './schema.js';
 
 // Invisible HTML-comment sentinels: present in the raw `mes` (so we can find + replace our own
@@ -60,6 +61,10 @@ export function renderFooter(d: Dungeon): string {
   } else {
     const here = (room.contents ?? []).map(c => (c.qty > 1 ? `${c.name} x${c.qty}` : c.name));
     lines.push(here.length ? `Here: ${here.join(', ')}` : 'Here: nothing of note.');
+    // Persistent agents the player can perceive — lit-gated exactly like contents (darkness
+    // conceals figures too), non-engaged only, and omitted entirely when nobody is here.
+    const figures = renderFigures(d);
+    if (figures) lines.push(figures);
   }
 
   return lines.join('\n');

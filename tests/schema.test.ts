@@ -116,4 +116,83 @@ describe('DungeonSchema (M1)', () => {
     expect(d.rooms.R07.region).toBe('dwarven_mines');
     expect(d.factions.deep_dwarves).toBe(3);
   });
+
+  // ---- occupants (persistent-agents layer) ----
+
+  it('defaults rooms.*.occupants to [] — pre-occupants saves parse unchanged', () => {
+    const d = DungeonSchema.parse({
+      rooms: { R01: { id: 'R01', name: 'Entry' } },
+    });
+    expect(d.rooms.R01.occupants).toEqual([]);
+  });
+
+  it('fills OccupantSchema defaults from a minimal {id, name}', () => {
+    const d = DungeonSchema.parse({
+      rooms: { R02: { id: 'R02', name: 'Forge', occupants: [{ id: 'korag_smith', name: 'Korag' }] } },
+    });
+    expect(d.rooms.R02.occupants[0]).toEqual({
+      id: 'korag_smith',
+      name: 'Korag',
+      role: 'npc',
+      disposition: 'neutral',
+      type: '',
+      faction: '',
+      hp_cur: null,
+      hp_max: null,
+      status: '',
+      inventory: [],
+      tags: [],
+      sprite: null,
+      notes: '',
+    });
+  });
+
+  it('accepts a fully-specified occupant: merchant with tracked stock and nullable hp', () => {
+    const parsed = DungeonSchema.safeParse({
+      rooms: {
+        R02: {
+          id: 'R02',
+          name: 'Forge',
+          occupants: [
+            {
+              id: 'korag_smith',
+              name: 'Korag',
+              role: 'merchant',
+              disposition: 'friendly',
+              faction: 'deep_dwarves',
+              inventory: [{ id: 'iron_lantern', name: 'Iron Lantern' }],
+              tags: ['humanoid', 'dwarf'],
+              notes: 'saw you rob the shrine',
+            },
+            {
+              id: 'goblin_03',
+              name: 'scarred goblin',
+              role: 'monster',
+              disposition: 'hostile',
+              type: 'goblin',
+              hp_cur: 3,
+              hp_max: 10,
+              status: 'wounded',
+            },
+          ],
+        },
+      },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      const occ = parsed.data.rooms.R02.occupants;
+      expect(occ[0].role).toBe('merchant');
+      expect(occ[0].inventory[0].id).toBe('iron_lantern');
+      expect(occ[0].hp_cur).toBeNull(); // never fought → unset
+      expect(occ[1].type).toBe('goblin');
+      expect(occ[1].hp_cur).toBe(3);
+    }
+  });
+
+  it('rejects an unknown occupant role', () => {
+    const bad = DungeonSchema.safeParse({
+      rooms: { R02: { id: 'R02', name: 'x', occupants: [{ id: 'q', name: 'Q', role: 'questgiver' }] } },
+    });
+    expect(bad.success).toBe(false);
+  });
 });

@@ -79,6 +79,258 @@ describe('applyCommands — id-keyed array addressing', () => {
   });
 });
 
+describe('occupants — lifecycle (promote / demote / flee / death)', () => {
+  // A world with a listed occupant (a wounded goblin) in the player's current room, plus a
+  // merchant with tracked stock, so the whole lifecycle can be exercised.
+  const world = () =>
+    DungeonSchema.parse({
+      player: { location: 'R02', hp: { cur: 10, max: 10 } },
+      rooms: {
+        R02: {
+          id: 'R02',
+          name: 'Forge',
+          contents: [],
+          occupants: [
+            {
+              id: 'goblin_03',
+              name: 'scarred goblin',
+              role: 'monster',
+              disposition: 'hostile',
+              type: 'goblin',
+              hp_cur: 3,
+              hp_max: 10,
+              status: 'wounded',
+              sprite: 'pack:goblin_07',
+            },
+            {
+              id: 'korag_smith',
+              name: 'Korag',
+              role: 'merchant',
+              disposition: 'friendly',
+              inventory: [
+                { id: 'iron_lantern', name: 'Iron Lantern', qty: 1 },
+                { id: 'gold', name: 'gold', qty: 40 },
+              ],
+            },
+          ],
+        },
+        R05: { id: 'R05', name: 'Sump', occupants: [] },
+      },
+    });
+
+  it('PROMOTION: a combat.mobs insert reusing an occupant id links; occupant state wins', () => {
+    // The model re-rolls the goblin at full hp; the engine forces the stored wounds + sprite.
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [
+        { id: 'goblin_03', type: 'goblin', name: 'goblin', hp_cur: 10, hp_max: 10 },
+      ]),
+    ]);
+    expect(r.blocked).toEqual([]);
+    const mob = r.dungeon.combat.mobs.find(m => m.id === 'goblin_03')!;
+    expect(mob.hp_cur).toBe(3); // occupant wound wins over the re-roll
+    expect(mob.hp_max).toBe(10);
+    expect(mob.name).toBe('scarred goblin'); // occupant name wins
+    expect(mob.sprite).toBe('pack:goblin_07'); // sprite lock carried onto the mob
+    // occupant STAYS in the room (persistent home; engagement is derived)
+    expect(r.dungeon.rooms.R02.occupants.some(o => o.id === 'goblin_03')).toBe(true);
+    expect(r.delta_log.some(l => /overwrote|engaged|promoted/i.test(l))).toBe(true);
+  });
+
+  it('PROMOTION LOCALITY: a mob insert for an occupant in ANOTHER room is blocked', () => {
+    const d = world();
+    // move the goblin record to R05 (not the player's room) via a straight assign to occupants
+    d.rooms.R05.occupants.push(d.rooms.R02.occupants.shift()!);
+    const r = applyCommands(d, [
+      cmd('insert', 'combat.mobs', [{ id: 'goblin_03', type: 'goblin', name: 'goblin', hp_cur: 10, hp_max: 10 }]),
+    ]);
+    expect(r.blocked).toHaveLength(1);
+    expect(r.blocked[0].reason).toMatch(/elsewhere|current room|move it/i);
+    expect(r.dungeon.combat.mobs).toHaveLength(0); // not promoted
+  });
+
+  it('AD-HOC insert (unknown id) is a plain mob — regression, today’s behavior', () => {
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [{ id: 'rat_king', type: 'rat', name: 'Rat King', hp_cur: 6, hp_max: 6 }]),
+    ]);
+    expect(r.blocked).toEqual([]);
+    const mob = r.dungeon.combat.mobs.find(m => m.id === 'rat_king')!;
+    expect(mob.hp_cur).toBe(6); // model's values kept — nothing to override
+  });
+
+  it('null-hp occupant (never fought) takes the model’s inserted hp', () => {
+    const d = world();
+    const g = d.rooms.R02.occupants.find(o => o.id === 'goblin_03')!;
+    g.hp_cur = null;
+    g.hp_max = null;
+    const r = applyCommands(d, [
+      cmd('insert', 'combat.mobs', [{ id: 'goblin_03', type: 'goblin', name: 'goblin', hp_cur: 8, hp_max: 8 }]),
+    ]);
+    const mob = r.dungeon.combat.mobs.find(m => m.id === 'goblin_03')!;
+    expect(mob.hp_cur).toBe(8);
+    expect(mob.hp_max).toBe(8);
+  });
+
+  it('DEMOTION: _.remove on a linked mob writes wounds back and the occupant persists', () => {
+    // promote, deal damage, then talk it down (remove) — the occupant should keep the new wound.
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [{ id: 'goblin_03', type: 'goblin', name: 'scarred goblin', hp_cur: 3, hp_max: 10 }]),
+      cmd('set', 'combat.mobs.goblin_03.hp_cur', [3, 1], 'gut punch'),
+      cmd('set', 'combat.mobs.goblin_03.status', ['wounded', 'reeling']),
+      cmd('remove', 'combat.mobs', ['goblin_03'], 'talked down'),
+    ]);
+    expect(r.blocked).toEqual([]);
+    expect(r.dungeon.combat.mobs).toHaveLength(0);
+    const occ = r.dungeon.rooms.R02.occupants.find(o => o.id === 'goblin_03')!;
+    expect(occ.hp_cur).toBe(1); // wound written back
+    expect(occ.status).toBe('reeling');
+    expect(occ.disposition).toBe('hostile'); // NOT script-written — model must set it separately
+  });
+
+  it('DEMOTION vs DESPAWN: _.remove on an ad-hoc mob despawns (regression)', () => {
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [{ id: 'rat_king', type: 'rat', name: 'Rat King', hp_cur: 6, hp_max: 6 }]),
+      cmd('remove', 'combat.mobs', ['rat_king'], 'scurried off'),
+    ]);
+    expect(r.dungeon.combat.mobs).toHaveLength(0);
+    // no new occupant created — a plain despawn
+    expect(r.dungeon.rooms.R02.occupants.some(o => o.id === 'rat_king')).toBe(false);
+  });
+
+  it('FLIGHT: status:"fled" on an ad-hoc mob leaves a hostile occupant here', () => {
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [{ id: 'rat_king', type: 'rat', name: 'Rat King', hp_cur: 4, hp_max: 6, sprite: 'pack:rat_2' }]),
+      cmd('set', 'combat.mobs.rat_king.status', ['', 'fled'], 'dove into the drain'),
+    ]);
+    expect(r.dungeon.combat.mobs).toHaveLength(0); // cleared from combat
+    const occ = r.dungeon.rooms.R02.occupants.find(o => o.id === 'rat_king')!;
+    expect(occ).toBeTruthy();
+    expect(occ.role).toBe('monster');
+    expect(occ.disposition).toBe('hostile');
+    expect(occ.hp_cur).toBe(4); // wound carried
+    expect(occ.status).toBe('fled here');
+    expect(occ.sprite).toBe('pack:rat_2');
+  });
+
+  it('FLIGHT is idempotent — re-applying does not duplicate the occupant', () => {
+    const d = world();
+    const once = applyCommands(d, [
+      cmd('insert', 'combat.mobs', [{ id: 'rat_king', type: 'rat', name: 'Rat King', hp_cur: 4, hp_max: 6 }]),
+      cmd('set', 'combat.mobs.rat_king.status', ['', 'fled']),
+    ]);
+    const twice = applyCommands(once.dungeon, []); // no commands, passes re-run
+    expect(twice.dungeon.rooms.R02.occupants.filter(o => o.id === 'rat_king')).toHaveLength(1);
+  });
+
+  it('DEATH: a linked mob death drops a corpse, removes the occupant, and spills tracked goods', () => {
+    // engage the merchant (unusual but valid), kill him — his stall should hit the floor.
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [{ id: 'korag_smith', type: '', name: 'Korag', hp_cur: 12, hp_max: 12 }]),
+      cmd('set', 'combat.mobs.korag_smith.status', ['', 'dead'], 'felled'),
+    ]);
+    // corpse in the room
+    expect(r.dungeon.rooms.R02.contents.some(c => c.id === 'korag_smith_corpse' && c.kind === 'corpse')).toBe(true);
+    // occupant gone
+    expect(r.dungeon.rooms.R02.occupants.some(o => o.id === 'korag_smith')).toBe(false);
+    // tracked stock spilled onto the floor (conservation)
+    expect(r.dungeon.rooms.R02.contents.find(c => c.id === 'iron_lantern')?.qty).toBe(1);
+    expect(r.dungeon.rooms.R02.contents.find(c => c.id === 'gold')?.qty).toBe(40);
+    expect(r.dungeon.combat.mobs).toHaveLength(0);
+  });
+
+  it('DEATH of a plain monster leaves an EMPTY corpse (lazy-reveal loot regression)', () => {
+    const r = applyCommands(world(), [
+      cmd('insert', 'combat.mobs', [{ id: 'goblin_03', type: 'goblin', name: 'scarred goblin', hp_cur: 3, hp_max: 10 }]),
+      cmd('set', 'combat.mobs.goblin_03.status', ['wounded', 'dead'], 'slain'),
+    ]);
+    const corpse = r.dungeon.rooms.R02.contents.find(c => c.id === 'goblin_03_corpse');
+    expect(corpse).toBeTruthy();
+    // the goblin carried no tracked inventory → nothing extra spilled; corpse stays empty
+    expect(r.dungeon.rooms.R02.contents.filter(c => c.kind !== 'corpse')).toHaveLength(0);
+    expect(r.dungeon.rooms.R02.occupants.some(o => o.id === 'goblin_03')).toBe(false);
+  });
+});
+
+describe('occupants — invariants & shops', () => {
+  const world = () =>
+    DungeonSchema.parse({
+      player: { location: 'R02' },
+      inventory: [{ id: 'gold', name: 'gold', qty: 50 }],
+      rooms: {
+        R02: {
+          id: 'R02',
+          name: 'Forge',
+          occupants: [
+            {
+              id: 'korag_smith',
+              name: 'Korag',
+              role: 'merchant',
+              disposition: 'friendly',
+              hp_cur: 12,
+              hp_max: 12,
+              inventory: [
+                { id: 'iron_lantern', name: 'Iron Lantern', qty: 1 },
+                { id: 'gold', name: 'gold', qty: 40 },
+              ],
+            },
+          ],
+        },
+        R05: { id: 'R05', name: 'Sump', occupants: [] },
+      },
+    });
+
+  it('occupants are mutable — set on disposition applies; a fudged old value flags DESYNC', () => {
+    const r = applyCommands(world(), [
+      cmd('set', 'rooms.R02.occupants.korag_smith.disposition', ['friendly', 'neutral'], 'you shorted him'),
+    ]);
+    expect(r.blocked).toEqual([]);
+    expect(r.dungeon.rooms.R02.occupants[0].disposition).toBe('neutral');
+    const bad = applyCommands(world(), [
+      cmd('set', 'rooms.R02.occupants.korag_smith.disposition', ['hostile', 'neutral']),
+    ]);
+    expect(bad.desync).toHaveLength(1);
+  });
+
+  it('blocks a duplicate-id occupant insert', () => {
+    const r = applyCommands(world(), [
+      cmd('insert', 'rooms.R05.occupants', [{ id: 'korag_smith', name: 'Impostor' }]),
+    ]);
+    expect(r.blocked).toHaveLength(1);
+    expect(r.blocked[0].reason).toMatch(/duplicate|already/i);
+  });
+
+  it('clamps occupant hp_cur to [0, hp_max]', () => {
+    const r = applyCommands(world(), [cmd('add', 'rooms.R02.occupants.korag_smith.hp_cur', [-99])]);
+    expect(r.dungeon.rooms.R02.occupants[0].hp_cur).toBe(0);
+  });
+
+  it('occupant _.move between rooms carries state and grafts no equip keys', () => {
+    const r = applyCommands(world(), [cmd('move', 'rooms.R02.occupants.korag_smith', ['rooms.R05.occupants'])]);
+    expect(r.blocked).toEqual([]);
+    expect(r.dungeon.rooms.R02.occupants).toHaveLength(0);
+    const moved = r.dungeon.rooms.R05.occupants.find(o => o.id === 'korag_smith')!;
+    expect(moved).toBeTruthy();
+    expect(moved.role).toBe('merchant'); // state intact
+    expect((moved as any).equipped).toBeUndefined(); // no junk keys grafted
+    expect((moved as any).worn).toBeUndefined();
+  });
+
+  it('SHOP: buy + pay is two moves that conserve both sides (incl. partial gold)', () => {
+    const r = applyCommands(world(), [
+      cmd('move', 'rooms.R02.occupants.korag_smith.inventory.iron_lantern', ['inventory'], 'bought'),
+      cmd('move', 'inventory.gold', ['rooms.R02.occupants.korag_smith.inventory', 12], 'payment'),
+    ]);
+    expect(r.blocked).toEqual([]);
+    // lantern now in the pack
+    expect(r.dungeon.inventory.find(i => i.id === 'iron_lantern')?.qty).toBe(1);
+    // player gold 50 - 12 = 38
+    expect(r.dungeon.inventory.find(i => i.id === 'gold')?.qty).toBe(38);
+    // merchant gold 40 + 12 = 52
+    expect(r.dungeon.rooms.R02.occupants[0].inventory.find(i => i.id === 'gold')?.qty).toBe(52);
+    // merchant no longer has the lantern
+    expect(r.dungeon.rooms.R02.occupants[0].inventory.some(i => i.id === 'iron_lantern')).toBe(false);
+  });
+});
+
 describe('applyCommands — purity & bookkeeping', () => {
   it('never mutates its input', () => {
     const input = base();

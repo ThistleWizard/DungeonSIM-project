@@ -60,18 +60,11 @@ export function scoreSprite(tags: string[], sprite: SpriteEntry): number {
 }
 
 /**
- * Choose a sprite ref for one mob: score the type's tags across the pack, pick deterministically
- * among the top scorers by `hashId(mob.id)`, else fall back to the category-generic for the
- * primary (first) tag, else null. Returns a scheme-prefixed ref (`pack:<id>`) or null.
+ * Choose a sprite ref for an explicit tag list: score across the pack, pick deterministically
+ * among the top scorers by `hashId(id)`, else fall back to the category-generic for the primary
+ * (first) tag, else null. The shared core of mob and occupant resolution.
  */
-export function resolveMobSprite(
-  mob: { id?: string; type?: string },
-  bestiary: Dungeon['bestiary'] | undefined,
-  pack: SpritePack,
-): string | null {
-  const tags = (mob.type && bestiary?.[mob.type]?.tags) || [];
-  const id = mob.id ?? '';
-
+function resolveByTags(tags: string[], id: string, pack: SpritePack): string | null {
   if (pack.sprites.length && tags.length) {
     let best = 0;
     const candidates: SpriteEntry[] = [];
@@ -98,19 +91,49 @@ export function resolveMobSprite(
 }
 
 /**
- * Lock sprites onto every combat mob that lacks one. PURE: deep-clones, mutates the clone,
- * returns it. Idempotent — a mob whose `sprite` is already set is left alone, so re-running
- * (and re-applying through a rewind snapshot) never changes a locked choice.
+ * Choose a sprite ref for one mob: score the type's tags across the pack, pick deterministically
+ * among the top scorers by `hashId(mob.id)`, else fall back to the category-generic for the
+ * primary (first) tag, else null. Returns a scheme-prefixed ref (`pack:<id>`) or null.
+ */
+export function resolveMobSprite(
+  mob: { id?: string; type?: string },
+  bestiary: Dungeon['bestiary'] | undefined,
+  pack: SpritePack,
+): string | null {
+  const tags = (mob.type && bestiary?.[mob.type]?.tags) || [];
+  return resolveByTags(tags, mob.id ?? '', pack);
+}
+
+/**
+ * Lock sprites onto every combat mob AND every room occupant that lacks one. PURE: deep-clones,
+ * mutates the clone, returns it. Idempotent — anything whose `sprite` is already set is left
+ * alone, so re-running (and re-applying through a rewind snapshot) never changes a locked choice.
+ * An occupant scores its OWN `tags` first (richer per-instance vocab), falling back to the
+ * bestiary's type-level tags when empty (the monster case) — so one goblin keeps one face for its
+ * whole occupant→mob→occupant life (the M7 property extended across the lifecycle).
  */
 export function resolveSprites(dungeon: Dungeon, pack: SpritePack): Dungeon {
   const mobs = dungeon.combat?.mobs;
-  if (!Array.isArray(mobs) || mobs.length === 0) return dungeon;
-  if (!mobs.some(m => m && m.sprite == null)) return dungeon; // nothing to resolve
+  const rooms = dungeon.rooms ?? {};
+  const mobsNeed = Array.isArray(mobs) && mobs.some(m => m && m.sprite == null);
+  const occNeed = Object.values(rooms).some(
+    r => Array.isArray(r?.occupants) && r.occupants.some(o => o && o.sprite == null),
+  );
+  if (!mobsNeed && !occNeed) return dungeon; // nothing to resolve
 
   const d = _.cloneDeep(dungeon);
-  for (const mob of d.combat.mobs) {
-    if (mob && mob.sprite == null) {
-      mob.sprite = resolveMobSprite(mob, d.bestiary, pack);
+  if (Array.isArray(d.combat?.mobs)) {
+    for (const mob of d.combat.mobs) {
+      if (mob && mob.sprite == null) mob.sprite = resolveMobSprite(mob, d.bestiary, pack);
+    }
+  }
+  for (const room of Object.values(d.rooms ?? {})) {
+    if (!room || !Array.isArray(room.occupants)) continue;
+    for (const occ of room.occupants) {
+      if (occ && occ.sprite == null) {
+        const tags = occ.tags && occ.tags.length ? occ.tags : (occ.type && d.bestiary?.[occ.type]?.tags) || [];
+        occ.sprite = resolveByTags(tags, occ.id ?? '', pack);
+      }
     }
   }
   return d;
