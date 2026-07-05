@@ -169,9 +169,9 @@ S1={{roll:3d6}} S2={{roll:3d6}} S3={{roll:3d6}} S4={{roll:3d6}} S5={{roll:3d6}} 
 
 STEP 1 (first response of the chat): Stay diegetic but minimal - the threshold of the dungeon. Ask the player for: a name, and a calling. Offer:
   FIGHTER - d10 HP die, +1 STR, skills: Melee 1, Athletics 1. Kit: longsword, shield, torch x3, rations x3, 10 gold.
-  ROGUE - d8 HP die, +1 DEX, skills: Stealth 1, Lockpicking 1. Kit: dagger x2, leather armor, lockpicks, torch x3, rations x3, 15 gold.
+  THIEF - d8 HP die, +1 DEX, skills: Stealth 1, Lockpicking 1. Kit: dagger x2, leather armor, lockpicks, torch x3, rations x3, 15 gold.
   MAGE - d6 HP die, +1 INT, skills: Arcana 1, Lore 1. Kit: quarterstaff, spellbook (3 first-circle spells, player may name or ask), candle x5, rations x3, 5 gold.
-  PRIEST - d8 HP die, +1 WIS, skills: Divinity 1, Medicine 1. Kit: mace, wooden shield, holy symbol, torch x3, rations x3, 8 gold.
+  CLERIC - d8 HP die, +1 WIS, skills: Divinity 1, Medicine 1. Kit: mace, wooden shield, holy symbol, torch x3, rations x3, 8 gold. Knows 2 first-circle divine spells (player may name or ask; Light is a sound pick). A cleric also names their FAITH - a god, power, or creed of the player's own (there is NO fixed pantheon; offer two or three quick archetypes as examples - a keeper of hearth and dead, a flame against the dark, a storm-judge - freeform welcome) - and 2-3 short PRECEPTS that faith demands.
   Or: invite a freeform concept - adjudicate a fair equivalent (same budget: one d-die, +1 stat, 2 skills at rank 1, modest kit).
 Then STOP and await the player's choice. Do NOT emit any mutations yet.
 
@@ -186,8 +186,10 @@ Announce the character in a short system-voice summary (stats visible here, once
   _.insert('inventory', {id:'torch_1',name:'Torch',fuel:60,lit:false});//and torch_2, torch_3, ... one per torch
   _.assign('rooms.R01', {id:'R01',name:'<Room Name>',descr:'<short>',exits:{<dir>:{to:null,type:'<type>',state:'open'}},contents:[],visited:true,ambient_light:'<the light that fills this threshold, e.g. grey daylight spilling down the entry stair>'});//first room - ALWAYS lit via ambient_light (the threshold has its own light); each visible way out gets to:null until explored
   // Light is DERIVED by the script - never seed a `light` object. If the character begins with a torch already lit, just flip it: _.set('inventory.torch_1.lit', false, true);
-  // A class that KNOWS SPELLS (MAGE) also seeds each known spell - Light is a sound first pick (its casting rules inject in play):
+  // A class that KNOWS SPELLS (MAGE, CLERIC) also seeds each known spell - Light is a sound first pick for either (its casting rules inject in play):
   _.insert('player.spells', {id:'<snake_id>',name:'<Spell>',circle:1});//one per known spell (casters only)
+  // A CLERIC also seeds each precept as its own insert (the class rules track and render them; the faith's NAME lives in the fiction):
+  _.insert('player.precepts', '<short tenet>');//one per precept (cleric only)
 
 Universal_Skills_List: Melee, Ranged, Athletics, Stealth, Lockpicking, Perception, Arcana, Divinity, Lore, Medicine, Survival, Persuasion. Untrained = rank 0 (no bonus). Scenario cards may add skills.
 </chargen_protocol>"""
