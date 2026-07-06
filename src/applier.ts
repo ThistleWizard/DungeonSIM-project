@@ -17,7 +17,16 @@
  * call the injected logger. Never throw, never corrupt the tree.
  */
 import _ from 'lodash';
-import { FACTION_MAX, FACTION_MIN, ItemSchema, OccupantSchema, type Dungeon, type Item, type Occupant } from './schema.js';
+import {
+  FACTION_MAX,
+  FACTION_MIN,
+  ItemSchema,
+  OccupantSchema,
+  RoomSchema,
+  type Dungeon,
+  type Item,
+  type Occupant,
+} from './schema.js';
 import type { Command } from './types.js';
 
 export interface ApplyOptions {
@@ -77,12 +86,17 @@ const MUTABLE_ROOM_FIELDS = new Set(['contents', 'visited', 'effects', 'occupant
 
 interface Reciprocal {
   path: string[];
-  value: Record<string, unknown>;
+  value: unknown; // an exit object (create) or a bare room-id string (link an existing stub's `to`)
+}
+interface DepthStamp {
+  path: string[];
+  value: number;
 }
 interface Guard {
   allowed: boolean;
   reason?: string;
   reciprocal?: Reciprocal;
+  depthStamp?: DepthStamp;
 }
 
 interface Ctx {
@@ -106,20 +120,69 @@ const reasonSuffix = (cmd: Command) => (cmd.reason ? ` (${cmd.reason})` : '');
 
 // ---------- invariant guards ----------
 
-function computeReciprocal(d: Dungeon, roomId: string, dir: string, value: unknown): Reciprocal | undefined {
-  if (!_.isPlainObject(value)) return undefined;
+/**
+ * The reciprocal edge for a discovered/added exit (invariant 1). Three cases:
+ *  - the target has NO opposite exit yet → create the full mirrored edge;
+ *  - the target HAS an opposite exit that is an unlinked STUB (`to:null`) → link just its `to`
+ *    (the model authored a back-way stub and left the destination for us — the case that silently
+ *    HALF-linked the graph before this fix: R04 had a `west` stub, so the old "skip if opp exists"
+ *    guard never wrote the back-link);
+ *  - the target's opposite already points somewhere → leave it (topology lock, never clobber).
+ * `undefined` when there is nothing to write (non-cardinal dir, or target not created yet).
+ */
+function reciprocalFor(
+  d: Dungeon,
+  roomId: string,
+  dir: string,
+  newTo: string | undefined,
+  exitType: string | undefined,
+  exitState: unknown,
+): Reciprocal | undefined {
+  if (!newTo) return undefined;
   const opp = OPPOSITE[String(dir).toLowerCase()];
   if (!opp) return undefined; // non-cardinal direction: no automatic reciprocal
-  const v = value as Record<string, unknown>;
-  const target = v.to;
-  if (typeof target !== 'string') return undefined;
-  if (!_.has(d, ['rooms', target])) return undefined; // target room not discovered yet — skip
-  if (_.has(d, ['rooms', target, 'exits', opp])) return undefined; // already linked — don't overwrite
-  const type = v.type as string;
-  return {
-    path: ['rooms', target, 'exits', opp],
-    value: { to: roomId, type: MIRROR_TYPE[type] ?? type, state: v.state ?? 'open' },
-  };
+  if (!_.has(d, ['rooms', newTo])) return undefined; // target room not discovered yet — skip
+  const oppExit = _.get(d, ['rooms', newTo, 'exits', opp]) as Record<string, unknown> | undefined;
+  if (oppExit === undefined) {
+    return {
+      path: ['rooms', newTo, 'exits', opp],
+      value: { to: roomId, type: MIRROR_TYPE[String(exitType)] ?? exitType, state: exitState ?? 'open' },
+    };
+  }
+  if (oppExit.to == null) {
+    // Link the existing unlinked stub without clobbering its authored type/state.
+    return { path: ['rooms', newTo, 'exits', opp, 'to'], value: roomId };
+  }
+  return undefined; // already linked — topology lock
+}
+
+/**
+ * The depth the freshly-discovered room `newTo` should sit on, derived from the SOURCE room and
+ * the exit's interior WIRING (occupants layer / M6 §spec B1): a `spatial` link stays on the same
+ * floor; a `vertical` link steps one floor (`up` in the fiction → −1, else +1); a `portal` crosses
+ * arbitrary depths so we don't infer. Clamped to ≥1 (the schema floor). `undefined` = nothing to
+ * stamp (no target, portal, unknown source depth, or the target is already correct). The SCRIPT
+ * owns depth — the model tracks `meta.depth` but forgets per-room depth, and a room made by a
+ * partial `_.assign` otherwise defaults to 1 and drops off the wrong floor of the automap.
+ */
+function computeDepthStamp(
+  d: Dungeon,
+  sourceRoomId: string,
+  exit: Record<string, unknown> | undefined,
+  newTo: string | undefined,
+): DepthStamp | undefined {
+  if (!newTo || !_.has(d, ['rooms', newTo])) return undefined;
+  const category = (exit?.category as string) ?? 'spatial';
+  if (category === 'portal') return undefined;
+  const srcDepth = _.get(d, ['rooms', sourceRoomId, 'depth']);
+  if (typeof srcDepth !== 'number') return undefined;
+  let value = srcDepth;
+  if (category === 'vertical') {
+    const up = /up/.test(String(exit?.type ?? '')); // same fiction signal the automap uses (map.ts)
+    value = Math.max(1, srcDepth + (up ? -1 : 1));
+  }
+  if (_.get(d, ['rooms', newTo, 'depth']) === value) return undefined; // already correct — no-op
+  return { path: ['rooms', newTo, 'depth'], value };
 }
 
 function guardExits(d: Dungeon, seg: string[], value: unknown, op: 'write' | 'unset'): Guard {
@@ -134,7 +197,13 @@ function guardExits(d: Dungeon, seg: string[], value: unknown, op: 'write' | 'un
     if (dirExists) {
       return { allowed: false, reason: `exit '${dir}' already exists; cannot redirect/replace (topology lock)` };
     }
-    return { allowed: true, reciprocal: computeReciprocal(d, roomId, dir, value) };
+    const v = _.isPlainObject(value) ? (value as Record<string, unknown>) : {};
+    const to = typeof v.to === 'string' ? v.to : undefined;
+    return {
+      allowed: true,
+      reciprocal: reciprocalFor(d, roomId, dir, to, v.type as string | undefined, v.state),
+      depthStamp: computeDepthStamp(d, roomId, v, to),
+    };
   }
   // a subfield of the exit
   if (!dirExists) {
@@ -142,24 +211,19 @@ function guardExits(d: Dungeon, seg: string[], value: unknown, op: 'write' | 'un
   }
   if (seg[4] === 'state') return { allowed: true };
   if (seg[4] === 'to') {
-    // `to` is write-once: null → room id (DISCOVERY) is allowed and auto-writes the reciprocal;
-    // id → different-id (REDIRECT) stays topology-locked.
+    // `to` is write-once: null → room id (DISCOVERY) is allowed and auto-writes the reciprocal +
+    // stamps the target's depth; id → different-id (REDIRECT) stays topology-locked.
     const exit = _.get(d, ['rooms', roomId, 'exits', dir]) as Record<string, unknown> | undefined;
     const cur = exit?.to;
     if (cur != null) {
       return { allowed: false, reason: `exit '${dir}' already leads to ${cur}; cannot redirect (topology lock)` };
     }
     const newTo = typeof value === 'string' ? value : undefined;
-    const opp = OPPOSITE[String(dir).toLowerCase()];
-    let reciprocal: Reciprocal | undefined;
-    if (newTo && opp && _.has(d, ['rooms', newTo]) && !_.has(d, ['rooms', newTo, 'exits', opp])) {
-      const type = exit?.type as string;
-      reciprocal = {
-        path: ['rooms', newTo, 'exits', opp],
-        value: { to: roomId, type: MIRROR_TYPE[type] ?? type, state: (exit?.state as string) ?? 'open' },
-      };
-    }
-    return { allowed: true, reciprocal };
+    return {
+      allowed: true,
+      reciprocal: reciprocalFor(d, roomId, dir, newTo, exit?.type as string | undefined, exit?.state),
+      depthStamp: computeDepthStamp(d, roomId, exit, newTo),
+    };
   }
   return { allowed: false, reason: `exits.${dir}.${seg[4]} is topology-locked` };
 }
@@ -271,6 +335,13 @@ function resolvePath(d: Dungeon, path: string): (string | number)[] | null {
 function applyReciprocal(d: Dungeon, recip: Reciprocal, ctx: Ctx): void {
   _.set(d, recip.path, recip.value);
   ctx.log(`${recip.path.join('.')}: auto-linked -> ${fmt(recip.value)}`);
+}
+
+// Script-authoritative depth stamp on room discovery (bypasses the append-only guard, exactly like
+// applyReciprocal — the model can't write `depth`, the SCRIPT derives it from the topology).
+function applyDepthStamp(d: Dungeon, stamp: DepthStamp, ctx: Ctx): void {
+  _.set(d, stamp.path, stamp.value);
+  ctx.log(`${stamp.path.join('.')}: depth stamped -> ${stamp.value}`);
 }
 
 // ---------- occupants: lifecycle helpers (persistent agents ↔ combat mobs ↔ corpses) ----------
@@ -398,6 +469,7 @@ function applySet(d: Dungeon, cmd: Command, ctx: Ctx): void {
   _.set(d, seg, finalV);
   ctx.log(`${path}: ${fmt(stored)} -> ${fmt(finalV)}${reasonSuffix(cmd)}`);
   if (guard.reciprocal) applyReciprocal(d, guard.reciprocal, ctx);
+  if (guard.depthStamp) applyDepthStamp(d, guard.depthStamp, ctx);
 }
 
 function applyAdd(d: Dungeon, cmd: Command, ctx: Ctx): void {
@@ -466,23 +538,62 @@ function applyUnset(d: Dungeon, cmd: Command, ctx: Ctx): void {
   ctx.log(`${path}: unset (was ${fmt(stored)})${reasonSuffix(cmd)}`);
 }
 
+// A brand-new room is being created when the path is exactly `rooms.<id>` and nothing lives there
+// yet. (Building onto an existing room addresses a subfield, seg.length > 2.)
+const isRoomCreation = (seg: (string | number)[], target: unknown): boolean =>
+  seg.length === 2 && seg[0] === 'rooms' && target === undefined;
+
+// Backfill schema defaults on a model-supplied object so OMITTED fields actually materialise. The
+// applier writes the model's object verbatim; without this a partial `_.assign('rooms.RNN', {...})`
+// leaves `occupants`/`depth`/`ambient_light`/`region` simply ABSENT until a persist/re-read round-
+// trips through the schema — the bug behind vanished figures (a later `_.insert` into a missing
+// `occupants` array degraded to a bare-object set) and new rooms dropping off the automap (no
+// `depth`). safeParse so a malformed field can never throw or lose the model's data (falls back to
+// the raw object, i.e. today's behaviour, and logs).
+function backfillDefaults<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }, value: unknown, label: string, ctx: Ctx): unknown {
+  const r = schema.safeParse(value);
+  if (r.success) return r.data;
+  ctx.log(`[WARN] ${label}: schema backfill failed, storing raw`);
+  return value;
+}
+
 function applyAssign(d: Dungeon, cmd: Command, ctx: Ctx): void {
   const { path } = cmd;
   const seg = resolvePath(d, path);
   if (seg === null) return ctx.block(cmd, `${cmd.type}: no array item matching id/name in path '${path}'`);
-  const value = cmd.args[cmd.args.length - 1];
+  let value = cmd.args[cmd.args.length - 1];
   const guard = guardWrite(d, seg, value, 'write');
   if (!guard.allowed) return ctx.block(cmd, guard.reason!);
   const target = _.get(d, seg);
-  if (cmd.type === 'insert' && Array.isArray(target)) {
+  if (cmd.type === 'insert') {
+    // An insert must land in an ARRAY. When the parent was created earlier in this same block
+    // WITHOUT the field (e.g. a room made by a partial `_.assign` that omitted `occupants`), the
+    // array doesn't exist yet — CREATE it rather than fall through to a bare-object `_.set`, which
+    // silently corrupts every `Array.isArray` reader (the figure-vanishing bug). A target that
+    // exists but is a non-array scalar/object is a real type error and blocks.
+    let arr = target;
+    if (arr === undefined) {
+      arr = [];
+      _.set(d, seg, arr);
+    }
+    if (!Array.isArray(arr)) return ctx.block(cmd, `insert: target '${path}' is not an array`);
     // Occupant lifecycle: id-uniqueness (occupants) / promotion-or-locality (combat.mobs). The
     // link runs INLINE so subsequent commands in the same block can already address the mob.
     const disp = occupantInsertDisposition(d, seg, value);
     if (disp.kind === 'block') return ctx.block(cmd, disp.reason);
-    target.push(value);
+    // A newly-listed occupant is defaulted through its schema so a partial record (the model rarely
+    // emits hp/inventory/tags) reads back complete — parity with applyFlights' occupant creation.
+    if (isOccupantsPath(seg)) value = backfillDefaults(OccupantSchema, value, `occupant insert '${path}'`, ctx);
+    arr.push(value);
     ctx.log(`${path}: inserted ${fmt(value)}${reasonSuffix(cmd)}`);
-    if (disp.kind === 'promote') linkPromotion(target[target.length - 1] as Record<string, unknown>, disp.occ, ctx);
+    if (disp.kind === 'promote') linkPromotion(arr[arr.length - 1] as Record<string, unknown>, disp.occ, ctx);
     return;
+  }
+  // Creating a room from a (usually partial) `_.assign` → backfill RoomSchema defaults so every
+  // omitted field exists from turn one (see backfillDefaults). Depth is stamped to the schema
+  // default 1 here and CORRECTED by computeDepthStamp when the discovery link is written.
+  if (isRoomCreation(seg, target) && _.isPlainObject(value)) {
+    value = backfillDefaults(RoomSchema, value, `room create '${path}'`, ctx);
   }
   if (_.isPlainObject(target) && _.isPlainObject(value)) {
     _.assign(target as object, value as object);
@@ -493,6 +604,7 @@ function applyAssign(d: Dungeon, cmd: Command, ctx: Ctx): void {
     ctx.log(`${path}: ${fmt(stored)} -> ${fmt(value)}${reasonSuffix(cmd)}`);
   }
   if (guard.reciprocal) applyReciprocal(d, guard.reciprocal, ctx);
+  if (guard.depthStamp) applyDepthStamp(d, guard.depthStamp, ctx);
 }
 
 // ---------- light economy (script-owned; the model never tracks ticks) ----------

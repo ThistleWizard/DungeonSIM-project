@@ -834,3 +834,111 @@ describe('applyCommands — faction standing (the §13 cartridge home)', () => {
     expect(r.dungeon.meta.turn).toBe(10);
   });
 });
+
+// Regression cluster from the occupants live-test: one natural model emission — create a room with
+// a partial `_.assign`, then populate + link it in the same block — exposed (1) inserts degrading
+// to bare-object sets, (2) new rooms missing `depth` (off the automap), (3) reciprocal back-links
+// never written when the target had a `to:null` stub.
+describe('applyCommands — partial-assign room creation, depth stamp, reciprocal stub link', () => {
+  const seed = () =>
+    DungeonSchema.parse({
+      player: { hp: { cur: 8, max: 10 }, location: 'R03' },
+      rooms: {
+        R03: {
+          id: 'R03',
+          name: 'Chapel',
+          depth: 2,
+          exits: { east: { to: null, type: 'archway', state: 'open', category: 'spatial' } },
+        },
+      },
+    });
+
+  it('backfills schema defaults when a partial _.assign creates a room', () => {
+    const r = applyCommands(seed(), [
+      cmd('assign', 'rooms.R04', [
+        { id: 'R04', name: 'Goblin Nest', descr: 'a den', exits: { west: { to: null, type: 'archway' } }, visited: true },
+      ]),
+    ]);
+    const R04 = r.dungeon.rooms.R04;
+    expect(Array.isArray(R04.occupants)).toBe(true);
+    expect(R04.occupants).toEqual([]);
+    expect(R04.region).toBe('');
+    expect(R04.ambient_light).toBe('');
+    expect(R04.exits.west.category).toBe('spatial'); // nested exit defaults too
+    expect(r.blocked).toEqual([]);
+  });
+
+  it('inserts a figure into a room created in the SAME block — array is created, not clobbered', () => {
+    const r = applyCommands(seed(), [
+      cmd('assign', 'rooms.R04', [{ id: 'R04', name: 'Goblin Nest', exits: { west: { to: null, type: 'archway' } } }]),
+      cmd('insert', 'rooms.R04.occupants', [
+        { id: 'goblin_scav_1', type: 'goblin', name: 'Starved Goblin', role: 'monster', disposition: 'hostile' },
+      ]),
+    ]);
+    const occ = r.dungeon.rooms.R04.occupants;
+    expect(Array.isArray(occ)).toBe(true); // NOT a bare object (the live bug)
+    expect(occ).toHaveLength(1);
+    expect(occ[0].id).toBe('goblin_scav_1');
+    expect(occ[0].inventory).toEqual([]); // occupant defaulted through OccupantSchema
+    expect(occ[0].hp_cur).toBeNull();
+    expect(r.blocked).toEqual([]);
+  });
+
+  it('stamps a spatial-discovered room at the SAME depth as its source', () => {
+    const r = applyCommands(seed(), [
+      cmd('assign', 'rooms.R04', [{ id: 'R04', name: 'Nest', exits: { west: { to: null, type: 'archway' } } }]),
+      cmd('set', 'rooms.R03.exits.east.to', [null, 'R04']),
+    ]);
+    expect(r.dungeon.rooms.R04.depth).toBe(2); // source R03 is depth 2
+    expect(r.dungeon.rooms.R03.exits.east.to).toBe('R04');
+  });
+
+  it('links an existing null-stub reciprocal on discovery (no half-linked graph)', () => {
+    const r = applyCommands(seed(), [
+      cmd('assign', 'rooms.R04', [{ id: 'R04', name: 'Nest', exits: { west: { to: null, type: 'archway' } } }]),
+      cmd('set', 'rooms.R03.exits.east.to', [null, 'R04']),
+    ]);
+    expect(r.dungeon.rooms.R04.exits.west.to).toBe('R03'); // stub linked back, type preserved
+    expect(r.dungeon.rooms.R04.exits.west.type).toBe('archway');
+  });
+
+  it('steps depth +1 on a downward vertical exit and -1 on an upward one', () => {
+    const down = DungeonSchema.parse({
+      player: { location: 'R03' },
+      rooms: { R03: { id: 'R03', name: 'Landing', depth: 2, exits: { down: { to: null, type: 'stairs_down', category: 'vertical' } } } },
+    });
+    const rd = applyCommands(down, [
+      cmd('assign', 'rooms.R05', [{ id: 'R05', name: 'Lower' }]),
+      cmd('set', 'rooms.R03.exits.down.to', [null, 'R05']),
+    ]);
+    expect(rd.dungeon.rooms.R05.depth).toBe(3);
+
+    const up = DungeonSchema.parse({
+      player: { location: 'R03' },
+      rooms: { R03: { id: 'R03', name: 'Landing', depth: 3, exits: { up: { to: null, type: 'stairs_up', category: 'vertical' } } } },
+    });
+    const ru = applyCommands(up, [
+      cmd('assign', 'rooms.R00', [{ id: 'R00', name: 'Upper' }]),
+      cmd('set', 'rooms.R03.exits.up.to', [null, 'R00']),
+    ]);
+    expect(ru.dungeon.rooms.R00.depth).toBe(2); // 3 - 1
+  });
+
+  it('does not infer depth across a portal (leaves the schema default)', () => {
+    const seedP = DungeonSchema.parse({
+      player: { location: 'R03' },
+      rooms: { R03: { id: 'R03', name: 'Circle', depth: 4, exits: { enter: { to: null, type: 'archway', category: 'portal' } } } },
+    });
+    const r = applyCommands(seedP, [
+      cmd('assign', 'rooms.R09', [{ id: 'R09', name: 'Elsewhere' }]),
+      cmd('set', 'rooms.R03.exits.enter.to', [null, 'R09']),
+    ]);
+    expect(r.dungeon.rooms.R09.depth).toBe(1); // schema default, NOT 4 — portals cross depths
+  });
+
+  it('blocks an insert into a non-array scalar instead of corrupting it', () => {
+    const r = applyCommands(seed(), [cmd('insert', 'player.name', [{ id: 'x' }])]);
+    expect(r.blocked).toHaveLength(1);
+    expect(r.dungeon.player.name).toBe('Adventurer'); // untouched
+  });
+});
