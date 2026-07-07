@@ -942,3 +942,62 @@ describe('applyCommands — partial-assign room creation, depth stamp, reciproca
     expect(r.dungeon.player.name).toBe('Adventurer'); // untouched
   });
 });
+
+// Wound-persistence via the FLIGHT path (occupants live-test, poke 3): a figure that promotes,
+// takes a wound, then FLEES (status:'fled') rather than being `remove`d must carry that wound back
+// onto its home occupant — else re-engaging resets it to full. applyFlights used to skip an
+// already-present occupant entirely (wound + fled-status lost).
+describe('applyCommands — fled promoted-occupant carries its wound home', () => {
+  const withGoblin = (occHp: { hp_cur: number | null; hp_max: number | null; status?: string }) =>
+    DungeonSchema.parse({
+      player: { location: 'R04' },
+      rooms: {
+        R04: {
+          id: 'R04',
+          name: 'Burrow',
+          depth: 1,
+          occupants: [
+            {
+              id: 'goblin_scav_1',
+              name: 'starved goblin',
+              role: 'monster',
+              disposition: 'hostile',
+              type: 'goblin',
+              hp_cur: occHp.hp_cur,
+              hp_max: occHp.hp_max,
+              status: occHp.status ?? '',
+            },
+          ],
+        },
+      },
+      combat: { active: false, mobs: [] },
+    });
+
+  it('writes the wound + fled-here status back onto the existing occupant on flight', () => {
+    const r = applyCommands(withGoblin({ hp_cur: null, hp_max: null }), [
+      cmd('insert', 'combat.mobs', [
+        { id: 'goblin_scav_1', type: 'goblin', name: 'starved goblin', hp_cur: 8, hp_max: 8, status: '', pos: 'near' },
+      ]),
+      cmd('add', 'combat.mobs.goblin_scav_1.hp_cur', [-7]),
+      cmd('set', 'combat.mobs.goblin_scav_1.status', ['', 'fled']),
+      cmd('set', 'combat.active', [true, false]),
+    ]);
+    expect(r.dungeon.combat.mobs).toHaveLength(0); // left combat
+    const occs = r.dungeon.rooms.R04.occupants;
+    expect(occs).toHaveLength(1); // NOT duplicated
+    expect(occs[0].hp_cur).toBe(1); // the wound (was null before the fix)
+    expect(occs[0].hp_max).toBe(8);
+    expect(occs[0].status).toBe('fled here');
+  });
+
+  it('re-engaging a fled occupant starts it at the carried wound, not full', () => {
+    const r = applyCommands(withGoblin({ hp_cur: 1, hp_max: 8, status: 'fled here' }), [
+      cmd('insert', 'combat.mobs', [
+        { id: 'goblin_scav_1', type: 'goblin', name: 'starved goblin', hp_cur: 8, hp_max: 8, status: '', pos: 'near' },
+      ]),
+    ]);
+    const mob = r.dungeon.combat.mobs.find(m => m.id === 'goblin_scav_1')!;
+    expect(mob.hp_cur).toBe(1); // occupant wound WON over the model's re-rolled 8
+    expect(mob.hp_max).toBe(8);
+  });
+});

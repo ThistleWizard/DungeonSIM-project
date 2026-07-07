@@ -711,9 +711,10 @@ function applyDeaths(d: Dungeon, ctx: Ctx): void {
  * Script-owned FLIGHT resolution (mirrors applyDeaths): any AD-HOC combat mob the model marked
  * `status:'fled'` becomes a fresh hostile occupant latent in the player's current room, then leaves
  * combat — the latent-threat case the occupants layer exists for. A plain `_.remove` on an ad-hoc
- * mob stays a true despawn; ONLY the fled-mark persists it. Idempotent: a room that already holds an
- * occupant with this id is left as-is (so a mis-marked LINKED mob degrades to a plain de-combat, not
- * a duplicate). Where it goes is v1-simple (here); relocating it deeper is a model-emitted `_.move`.
+ * mob stays a true despawn; ONLY the fled-mark persists it. When the room ALREADY holds this
+ * occupant (a mob PROMOTED from here, now fleeing rather than being `remove`d) it is not duplicated —
+ * instead its wounds/status/sprite are written BACK onto the home occupant, the same persistence the
+ * demotion path gives. Where it goes is v1-simple (here); relocating it deeper is a model `_.move`.
  */
 function applyFlights(d: Dungeon, ctx: Ctx): void {
   const mobs = d.combat?.mobs;
@@ -725,7 +726,19 @@ function applyFlights(d: Dungeon, ctx: Ctx): void {
     if (!mob || mob.status !== 'fled') continue;
     mobs.splice(i, 1);
     if (room && Array.isArray(room.occupants)) {
-      if (!room.occupants.some(o => o && o.id === mob.id)) {
+      const existing = room.occupants.find(o => o && o.id === mob.id);
+      if (existing) {
+        // A LINKED mob (promoted from THIS room) that fled instead of being `remove`d: write its
+        // combat state BACK onto the home occupant, so the wound survives no matter whether the
+        // model demotes via `remove` or just marks `status:'fled'` (the natural emission). Same
+        // anti-drift persistence the demotion path gives (maybeDemote); disposition stays
+        // model-owned (mercy/talk-down is adjudication, not the script's call).
+        if (typeof mob.hp_cur === 'number') existing.hp_cur = mob.hp_cur;
+        if (typeof mob.hp_max === 'number') existing.hp_max = mob.hp_max;
+        if (typeof mob.sprite === 'string') existing.sprite = mob.sprite;
+        existing.status = 'fled here';
+        ctx.log(`${mob.name} fled — home occupant kept, wounds carried (lurking in ${room.name ?? loc})`);
+      } else {
         room.occupants.push(
           OccupantSchema.parse({
             id: mob.id,
