@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "build:script": "node tools/build-script.mjs",
+    "build:extension": "node tools/build-extension.mjs",
     "dawnlike:contact": "node tools/dawnlike/contact.mjs",
     "build:dawnlike": "node tools/dawnlike/build-pack.mjs",
     "build:mockup": "node tools/build-mockup.mjs",

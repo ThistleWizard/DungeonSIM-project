@@ -1,17 +1,13 @@
 /**
- * runtime.ts — the Tavern Helper bootstrap (the bridge that makes the pure core
- * playable inside SillyTavern), now with M5 rewind safety. This is the one file that
- * touches ST globals.
+ * runtime.ts — the platform-independent per-turn wiring (the bridge that makes the
+ * pure core playable inside SillyTavern), with M5 rewind safety.
  *
- * Two layers, kept apart so the wiring stays unit-testable:
- *
- *   - `createRuntime(deps)` — pure-ish wiring: takes its dependencies injected, so
- *     tests can drive it with fakes (no SillyTavern, no globals). It registers the
- *     per-turn handlers, the [CURRENT STATE] injection, and the rewind snapshots.
- *   - `bootstrap()` at the bottom — reads the real Tavern Helper globals off
- *     `globalThis`, builds chat-scope + message-scope adapters, and calls
- *     `createRuntime`. It self-guards: outside Tavern Helper (e.g. Vitest / plain
- *     Node) it no-ops, so importing this module in a test is harmless.
+ * `createRuntime(deps)` takes every external capability injected, so tests can drive
+ * it with fakes (no SillyTavern, no globals). It registers the per-turn handlers, the
+ * [CURRENT STATE] injection, and the rewind snapshots. The bootstraps that read the
+ * real environment and build these deps live in `src/platform/` — `tavern-helper.ts`
+ * (the original TH script-scope bridge) and `st-extension.ts` (the native SillyTavern
+ * extension, spec'd in DungeonState-extension-port-spec.md).
  *
  * Apply path (M5): mutations are applied on `MESSAGE_RECEIVED` (which hands an explicit
  * message_id + type), NOT the iframe `GENERATION_ENDED` text event — so we can snapshot
@@ -22,17 +18,12 @@
  * (`injectPrompts` → `setExtensionPrompt`, keyed by a stable id) and refresh it each turn.
  */
 import type { ApplyResult } from './applier.js';
-import { type Dungeon, emptyDungeon, ROOT_KEY } from './schema.js';
+import { emptyDungeon } from './schema.js';
 import { baselineBefore, type Timeline } from './rewind.js';
-import { makeStore, processMessage, renderInjection, writeDungeon, type VariableStore } from './store.js';
-import { bootstrapCabinet } from './cabinet.js';
-import { bootstrapCommands } from './commands.js';
-import { bootstrapDisplay } from './display.js';
-import { bootstrapMobile, createShellWish } from './mobile.js';
+import { processMessage, renderInjection, writeDungeon, type VariableStore } from './store.js';
 import { embedFooter, renderFooter } from './footer.js';
 import { resolveSprites } from './sprites.js';
 import { DEFAULT_PACK, type SpritePack } from './pack.js';
-import { dawnlikeCharacterPack } from './packs/dawnlike.js';
 import { DEFAULT_LIBRARY, type CartridgeLibrary } from './library.js';
 
 /** Shape of a Tavern Helper prompt injection (subset of its InjectionPrompt we use). */
@@ -222,115 +213,5 @@ export function createRuntime(deps: RuntimeDeps): Runtime {
   };
 }
 
-// ---------- runtime bootstrap (Tavern Helper only) ----------
-
-/** A Tavern Helper message-scope variable option. */
-type MessageOption = { type: 'message'; message_id: number | 'latest' };
-type ChatOption = { type: 'chat' };
-
-/** The Tavern Helper globals the bootstrap consumes (all injected into the script iframe). */
-interface TavernGlobals {
-  getVariables: (opt: ChatOption | MessageOption) => Record<string, any>;
-  replaceVariables: (vars: Record<string, any>, opt: ChatOption | MessageOption) => void;
-  getChatMessages: (range: string | number, options?: any) => Array<{ message?: string }>;
-  setChatMessages: (
-    messages: Array<{ message_id: number; message: string }>,
-    options?: { refresh?: 'none' | 'affected' | 'all' },
-  ) => Promise<void>;
-  getLastMessageId: () => number;
-  eventOn: RuntimeDeps['eventOn'];
-  eventMakeFirst: RuntimeDeps['eventOn'];
-  injectPrompts: RuntimeDeps['injectPrompts'];
-  tavern_events: Record<string, string>;
-  toastr?: { warning: (msg: string) => void };
-}
-
-function bootstrap(): void {
-  const g = globalThis as unknown as Partial<TavernGlobals>;
-  // Not inside Tavern Helper (unit tests / plain Node): do nothing.
-  if (typeof g.getVariables !== 'function' || typeof g.eventOn !== 'function') return;
-
-  try {
-    const store = makeStore(
-      () => g.getVariables!({ type: 'chat' }),
-      v => g.replaceVariables!(v, { type: 'chat' }),
-    );
-
-    const timeline: Timeline = {
-      lastIndex: () => (typeof g.getLastMessageId === 'function' ? g.getLastMessageId() : -1),
-      readSnapshot: (messageId): Dungeon | undefined => {
-        try {
-          const vars = g.getVariables!({ type: 'message', message_id: messageId });
-          const snap = vars?.[ROOT_KEY];
-          return snap === undefined ? undefined : (snap as Dungeon);
-        } catch {
-          return undefined; // out-of-range / no variables yet
-        }
-      },
-      writeSnapshot: (messageId, dungeon): void => {
-        const vars = g.getVariables!({ type: 'message', message_id: messageId });
-        vars[ROOT_KEY] = dungeon;
-        g.replaceVariables!(vars, { type: 'message', message_id: messageId });
-      },
-    };
-
-    const getMessageText = (messageId: number): string => g.getChatMessages?.(messageId)?.[0]?.message ?? '';
-
-    // Embed the script-rendered footer back into the message (re-renders the affected bubble).
-    // Fire-and-forget: setChatMessages is async but the apply path is sync and doesn't depend
-    // on the rewrite completing. Guarded so a missing API just skips the footer.
-    const setMessageText =
-      typeof g.setChatMessages === 'function'
-        ? (messageId: number, text: string): void => {
-            void g.setChatMessages!([{ message_id: messageId, message: text }], { refresh: 'affected' });
-          }
-        : undefined;
-
-    const toastr = g.toastr;
-    const warn = (msg: string): void => {
-      console.warn(msg);
-      if (toastr && /^\[(BLOCKED|DESYNC)]/.test(msg)) toastr.warning(msg);
-    };
-
-    const te = g.tavern_events ?? {};
-    const runtime = createRuntime({
-      store,
-      timeline,
-      getMessageText,
-      setMessageText,
-      eventOn: g.eventOn!,
-      eventMakeFirst: g.eventMakeFirst,
-      injectPrompts: g.injectPrompts!,
-      events: {
-        MESSAGE_RECEIVED: te.MESSAGE_RECEIVED ?? 'message_received',
-        GENERATION_STARTED: te.GENERATION_STARTED ?? 'generation_started',
-        MESSAGE_SWIPED: te.MESSAGE_SWIPED ?? 'message_swiped',
-        MESSAGE_DELETED: te.MESSAGE_DELETED ?? 'message_deleted',
-      },
-      pack: dawnlikeCharacterPack,
-      warn,
-    });
-    // M6+: register the player-facing view commands (/map, /character, /inventory).
-    bootstrapCommands(store, warn);
-    // M8: mount the live Gold Box display panel and refresh it on every state change/rewind.
-    // M7: the panel's viewport fills its sprite slot from the same pack the runtime locks against.
-    const display = bootstrapDisplay(store, dawnlikeCharacterPack, warn);
-    if (display) runtime.onRefresh(display.refresh);
-    // M9 + mobile shell: ONE adaptive shell behind one shared sticky wish, width-banded —
-    // the Cabinet serves ≥1024px, the mobile drawer shell serves below it, so crossing the
-    // breakpoint swaps mounts instead of dropping to plain chat. Both take the display
-    // handle for mutual exclusion and ride the same refresh bus as everything else.
-    const wish = createShellWish((globalThis as any).localStorage);
-    const cabinet = bootstrapCabinet(store, dawnlikeCharacterPack, warn, display, wish);
-    if (cabinet) runtime.onRefresh(cabinet.refresh);
-    const mobile = bootstrapMobile(store, dawnlikeCharacterPack, warn, display, wish);
-    if (mobile) runtime.onRefresh(mobile.refresh);
-    console.info(
-      `[DungeonState] ${VERSION} — runtime initialised (chat-scope state, message-scope rewind, [CURRENT STATE] injection, /map /character /inventory, Gold Box display panel, /cabinet shell, /mobile shell).`,
-    );
-  } catch (err) {
-    console.error('[DungeonState] failed to initialise:', err);
-  }
-}
-
-bootstrap();
+// The environment-reading bootstraps live in src/platform/ (tavern-helper.ts and
+// st-extension.ts) — each builds RuntimeDeps from its platform and calls createRuntime.

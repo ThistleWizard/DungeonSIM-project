@@ -76,11 +76,32 @@ export function registerInventoryCommand(deps: CommandDeps): () => string {
   );
 }
 
+/**
+ * `/dungeon-debug` — dump the raw validated state tree (extension-port spec §2.4: the
+ * stand-in for Tavern Helper's variable inspector when TH isn't installed, e.g. on the
+ * phone). Renders as escaped preformatted JSON and mirrors to the console for copying.
+ */
+export function registerDebugCommand(deps: CommandDeps): () => string {
+  return registerView(
+    deps,
+    'dungeon-debug',
+    'DungeonState debug',
+    'Dump the raw DungeonState tree (chat-scope variables) for debugging.',
+    d => {
+      const json = JSON.stringify(d, null, 2);
+      console.info('[DungeonState] /dungeon-debug dump:', d);
+      const escaped = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      return `<pre style="text-align:left;font-size:11px;line-height:1.35;max-height:70vh;overflow:auto">${escaped}</pre>`;
+    },
+  );
+}
+
 /** Register all player-facing view commands against one store. */
 export function registerAllCommands(deps: CommandDeps): void {
   registerMapCommand(deps);
   registerCharacterCommand(deps);
   registerInventoryCommand(deps);
+  registerDebugCommand(deps);
 }
 
 // ---------- bootstrap (SillyTavern only) ----------
@@ -129,5 +150,5 @@ export function bootstrapCommands(store: VariableStore, warn?: (m: string) => vo
         }),
       ),
   });
-  console.info('[DungeonState] /map, /character, /inventory commands registered.');
+  console.info('[DungeonState] /map, /character, /inventory, /dungeon-debug commands registered.');
 }

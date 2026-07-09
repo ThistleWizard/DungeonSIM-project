@@ -22,6 +22,7 @@
  * with the shell on SWAPS mounts instead of dropping to plain chat, and the two mounts can
  * never fight. Default OFF (§14), sticky per browser.
  */
+import { tavernButtonHost, type ButtonHost } from './buttons.js';
 import { injectStyleOnce, renderViewport, type DisplayHandle } from './display.js';
 import { renderMap } from './map.js';
 import { renderInventory, renderSheet } from './sheet.js';
@@ -252,6 +253,7 @@ export function bootstrapMobile(
   warn?: (m: string) => void,
   display?: DisplayHandle,
   wish?: ShellWish,
+  buttons?: ButtonHost,
 ): MobileHandle | undefined {
   const g = globalThis as any;
   const win: Window | undefined = g.parent;
@@ -433,8 +435,7 @@ export function bootstrapMobile(
 
   // ---- controls: appended script button (Display's and Cabinet's survive) + /mobile ----
   try {
-    g.appendInexistentScriptButtons?.([{ name: 'Mobile', visible: true }]);
-    g.eventOnButton?.('Mobile', toggle);
+    (buttons ?? tavernButtonHost(g, 'append'))?.register('Mobile', toggle);
   } catch (err) {
     warn?.(`[DungeonState] could not register Mobile button: ${err}`);
   }

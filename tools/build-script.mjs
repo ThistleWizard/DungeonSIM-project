@@ -84,7 +84,8 @@ const globalsPlugin = {
 };
 
 const options = {
-  entryPoints: ['src/runtime.ts'],
+  // The TH platform entry (bootstrap moved out of runtime.ts by the extension port).
+  entryPoints: ['src/platform/tavern-helper.ts'],
   outfile: OUT,
   bundle: true,
   format: 'esm',

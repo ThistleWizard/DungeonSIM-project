@@ -98,12 +98,17 @@ npm run test:watch           # vitest watch
 npx vitest run -t "R3"       # run a single test by name substring
 npm run typecheck            # tsc --noEmit
 npm run build                # tsc → dist/ (typecheck/compile only)
-npm run build:script         # esbuild → single dist/dungeonstate.js (the ST deliverable)
+npm run build:extension      # esbuild → dist/index.js (the native ST extension — PRIMARY)
+npm run build:script         # esbuild → dist/dungeonstate.js (legacy Tavern Helper bundle)
 npm run format               # prettier --write
 ```
 
-`build:script` (via `tools/build-script.mjs`) produces the file you actually load into
-SillyTavern; `build` is just `tsc`. See `LOADING.md` for how the bundle is installed.
+`build:extension` (via `tools/build-extension.mjs`) produces the primary deliverable:
+`dist/index.js`, the native ST-extension bundle (lodash/zod/yaml/json5 bundled, and
+COMMITTED to git — ST installs extensions by cloning the repo; `manifest.json` at the
+root points at it; release flow in `RELEASING.md`). `build:script` is the legacy Tavern
+Helper bundle (TH iframe globals, not bundled; install flow in `LOADING.md`) — it
+retires once the extension port live-verifies. `build` is just `tsc`.
 
 `src/parser.ts` is a **pure function** with no SillyTavern dependency — it and the schema
 run fully under Vitest. The applier, event wiring, and prompt injection (M3+) will need ST
@@ -410,6 +415,34 @@ the TTRPG depth layer (§13).
   rendering later — decide with the shell), map-hover engaged filter, hearing-in-the-dark,
   wandering/schedules, the `{kind:'occupant'}` goal observable (goals v2). NEXT downstream:
   fast-travel (hazard scan reads `occupants[]`), then goals.
+
+- **Extension port Phase 1 (branch `extension-port`; assessment in
+  `DungeonState-extension-assessment.md`, build spec in `DungeonState-extension-port-spec.md`) —
+  BUILT test-first (315 tests + typecheck green), awaiting the live-verify matrix
+  (`HANDOVER-extension-port-livetest.md`).** DungeonState as a first-party ST UI extension,
+  Tavern Helper demoted to dev tooling. `runtime.ts` shed its bootstrap: platforms live in
+  `src/platform/` — `tavern-helper.ts` (moved verbatim; `build:script`'s entry) and
+  `st-extension.ts` (`bootstrapExtension`, entry via `src/extension.ts` → committed
+  `dist/index.js`, `manifest.json` at root; `build:extension`). The ST platform touches ST ONLY
+  through `SillyTavern.getContext()` + two DOM mounts (wand menu `#extensionsMenu`, settings
+  drawer `#extensions_settings2`); storage is byte-compatible with the TH builds (chat scope =
+  `chat_metadata.variables`, snapshots = `chat[mid].variables[swipe_id]` in TH's exact shape) so
+  pre-port chats keep state + rewind history. The two ported semantics, both unit-tested:
+  (1) `chat_metadata` is REASSIGNED per chat switch → adapters re-read `getContext()` at every
+  access, nothing cached; (2) the extension boots once per page (TH re-booted per chat) →
+  `CHAT_CHANGED` → `refreshInjection()` re-derives injection/panels/chargen-gate per chat.
+  `ButtonHost` (`src/buttons.ts`) is the one shell seam added (TH host reproduces the historical
+  replace-first/append order; ST host = wand entries + drawer buttons, threaded like
+  `pack`/`wish` — shells fall back to TH globals when absent). Coexistence guard
+  (`platform/guard.ts`): first bootstrap claims the page window, the other refuses —
+  transition sessions can't double-apply (NOTE: pre-guard TH pastes don't check it; disable the
+  TH script before installing, per the handover). Plus `/dungeon-debug` (tree dump popup; the
+  variable-inspector stand-in on the phone). Injection maps to `setExtensionPrompt`
+  (key `DUNGEONSTATE_dungeon_state`, IN_CHAT, system); footer embed = `chat[mid].mes` (+ current
+  swipe copy) + `updateMessageBlock` + debounced `saveChat` — the one version-sensitive seam,
+  verified against ST 1.16.0 source (line refs in the spec). Deferred to Phase 2/3 (assessment
+  §5–6): prompt-fragment modularisation / mapper-only mode, module manifest, JSON content packs,
+  TH-target retirement + `release` default branch (on live-verify pass).
 
 ### The roadmap branches (kept isolated for clean playtest bug-attribution)
 Three in-flight branches off `m8-display`, each a distinct concern so a bug surfaces against one
