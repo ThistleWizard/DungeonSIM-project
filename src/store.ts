@@ -23,6 +23,7 @@ import { applyCommands, type ApplyOptions, type ApplyResult } from './applier.js
 import { renderActiveCartridges } from './cartridges.js';
 import { formatStateBlock } from './inject.js';
 import { DEFAULT_LIBRARY, type CartridgeLibrary } from './library.js';
+import { migrateDungeon } from './migrate.js';
 import { extractCommands } from './parser.js';
 import { type Dungeon, DungeonSchema, ROOT_KEY, emptyDungeon } from './schema.js';
 
@@ -39,7 +40,11 @@ export function makeStore(read: () => Record<string, any>, write: (vars: Record<
 export function loadDungeon(vars: Record<string, any>, warn?: (m: string) => void): Dungeon {
   const raw = vars?.[ROOT_KEY];
   if (raw === undefined || raw === null) return emptyDungeon();
-  const parsed = DungeonSchema.safeParse(raw);
+  // Replay the schema-version migration ladder BEFORE parsing: a shape-changed old
+  // save may no longer parse under the current schema, so repair the raw tree first
+  // (housekeeping §2). At 2.0 the ladder is empty, so this only stamps the version.
+  const migrated = migrateDungeon(raw);
+  const parsed = DungeonSchema.safeParse(migrated);
   // Best-effort: if stored state is currently invalid, keep it rather than wipe a
   // run; the applier tolerates it and the next valid turn re-normalises. But log
   // it — silent validation loss is also the migration trigger (see §13 / patch §4).
@@ -50,7 +55,7 @@ export function loadDungeon(vars: Record<string, any>, warn?: (m: string) => voi
         .map(i => i.path.join('.') + ': ' + i.message)
         .join('; ')}`,
     );
-    return raw as Dungeon;
+    return migrated as Dungeon;
   }
   return parsed.data;
 }

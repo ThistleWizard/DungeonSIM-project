@@ -207,6 +207,12 @@ export const QuestSchema = z.object({
 
 // ---------- the root ----------
 
+// The current state-tree schema version, as a string (housekeeping §2). Written into
+// every dungeon (meta.schema_version) so a save self-describes; the migration ladder in
+// migrate.ts is keyed off it. Bump this ONLY when appending a ladder step — additive,
+// defaulted schema changes need neither a migration nor a version bump. See migrate.ts.
+export const SCHEMA_VERSION = '2.0' as const;
+
 export const DungeonSchema = z.object({
   // `.prefault({})` (not `.default`) so the nested field defaults materialise when
   // seeding from `{}` — `.default` is post-parse and would return a bare `{}`.
@@ -214,7 +220,7 @@ export const DungeonSchema = z.object({
     .object({
       turn: z.number().int().min(0).default(0),
       depth: z.number().int().min(1).default(1),
-      schema_version: z.string().default('2.0'),
+      schema_version: z.string().default(SCHEMA_VERSION),
       seed: z
         .number()
         .int()
