@@ -80,6 +80,48 @@ describe('renderFooter', () => {
     });
     expect(renderFooter(d)).toBe('');
   });
+
+  it('adds a lit-gated Figures: line for non-engaged occupants', () => {
+    const occ = {
+      light: { source: 'Torch', ticks_remaining: 20 },
+      rooms: {
+        R04: {
+          id: 'R04',
+          name: 'Forge',
+          exits: { south: { to: 'R03', type: 'open' } },
+          contents: [],
+          occupants: [
+            { id: 'korag_smith', name: 'Korag', role: 'merchant', disposition: 'friendly' },
+            { id: 'goblin_03', name: 'scarred goblin', role: 'monster', disposition: 'hostile' },
+          ],
+        },
+      },
+    };
+    expect(renderFooter(dungeon(occ))).toContain('Figures: Korag (trades), scarred goblin (hostile)');
+    // engaged figures drop off the footer (they show in combat narration/panels instead)
+    const engaged = dungeon({
+      ...occ,
+      combat: { active: true, mobs: [{ id: 'goblin_03', type: 'goblin', name: 'scarred goblin', hp_cur: 3, hp_max: 10 }] },
+    });
+    expect(renderFooter(engaged)).toContain('Figures: Korag (trades)');
+    expect(renderFooter(engaged)).not.toContain('scarred goblin');
+  });
+
+  it('conceals figures in darkness — no Figures: line when unlit', () => {
+    const d = dungeon({
+      light: null,
+      rooms: {
+        R04: {
+          id: 'R04',
+          name: 'Forge',
+          exits: { south: { to: 'R03', type: 'open' } },
+          contents: [],
+          occupants: [{ id: 'korag_smith', name: 'Korag', role: 'merchant', disposition: 'friendly' }],
+        },
+      },
+    });
+    expect(renderFooter(d)).not.toContain('Figures:');
+  });
 });
 
 describe('embedFooter', () => {

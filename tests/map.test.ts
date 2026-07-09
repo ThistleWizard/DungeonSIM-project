@@ -241,6 +241,29 @@ describe('renderMap cartographer model (visible fiction, hidden wiring)', () => 
   });
 });
 
+describe('renderMap occupant hover', () => {
+  it('names occupants in a visited room title, and not in an unvisited one', () => {
+    const visited = RoomSchema.parse({
+      id: 'R01',
+      name: 'Forge',
+      depth: 1,
+      visited: true,
+      occupants: [{ id: 'korag_smith', name: 'Korag', role: 'merchant' }],
+    });
+    const unvisited = RoomSchema.parse({
+      id: 'R02',
+      name: 'Sump',
+      depth: 1,
+      visited: false,
+      exits: { west: { to: 'R01', type: 'open' } },
+      occupants: [{ id: 'lurker', name: 'Lurker', role: 'monster' }],
+    });
+    const svg = renderMap(rooms(visited, unvisited), 'R01', 1);
+    expect(svg).toContain('Figures: Korag');
+    expect(svg).not.toContain('Lurker'); // unvisited room reveals no figures
+  });
+});
+
 describe('renderMap structure', () => {
   it('emits a responsive viewBox SVG with a depth badge and data-room-id hooks', () => {
     const svg = renderMap(loop7(), 'R01', 1);

@@ -153,6 +153,41 @@ describe('resolveSprites', () => {
     const reparsed = DungeonSchema.parse(JSON.parse(JSON.stringify(out)));
     expect(reparsed.combat.mobs[0].sprite).toBe(out.combat.mobs[0].sprite);
   });
+
+  it('locks occupant sprites: own tags first, then bestiary via type, else generic/null', () => {
+    const d = DungeonSchema.parse({
+      bestiary: { goblin: { sprite_fragment: 'a goblin', hp_base: 5, defense: 10, tags: ['humanoid', 'goblin'] } },
+      rooms: {
+        R02: {
+          id: 'R02',
+          name: 'Forge',
+          occupants: [
+            { id: 'korag_smith', name: 'Korag', role: 'merchant', tags: ['humanoid'] }, // own tags
+            { id: 'goblin_03', name: 'goblin', role: 'monster', type: 'goblin' }, // empty tags → bestiary
+            { id: 'wisp', name: 'wisp', role: 'monster' }, // no tags, no type → null
+          ],
+        },
+      },
+    });
+    const out = resolveSprites(d, DEFAULT_PACK);
+    expect(d.rooms.R02.occupants[0].sprite).toBeNull(); // input untouched (purity)
+    expect(out.rooms.R02.occupants[0].sprite).toMatch(/^pack:/); // own tags resolved
+    expect(out.rooms.R02.occupants[1].sprite).toMatch(/^pack:/); // bestiary-via-type resolved
+    expect(out.rooms.R02.occupants[2].sprite).toBeNull(); // nothing to score
+  });
+
+  it('is idempotent across occupants too — a locked occupant sprite is left alone', () => {
+    const d = DungeonSchema.parse({
+      rooms: {
+        R02: {
+          id: 'R02',
+          name: 'Forge',
+          occupants: [{ id: 'korag_smith', name: 'Korag', role: 'merchant', sprite: 'pack:humanoid_01' }],
+        },
+      },
+    });
+    expect(resolveSprites(d, DEFAULT_PACK)).toBe(d); // all sprites already set → same ref, no work
+  });
 });
 
 describe('spriteRefToSrc', () => {

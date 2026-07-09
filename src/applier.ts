@@ -17,7 +17,16 @@
  * call the injected logger. Never throw, never corrupt the tree.
  */
 import _ from 'lodash';
-import { FACTION_MAX, FACTION_MIN, ItemSchema, type Dungeon, type Item } from './schema.js';
+import {
+  FACTION_MAX,
+  FACTION_MIN,
+  ItemSchema,
+  OccupantSchema,
+  RoomSchema,
+  type Dungeon,
+  type Item,
+  type Occupant,
+} from './schema.js';
 import type { Command } from './types.js';
 
 export interface ApplyOptions {
@@ -70,17 +79,24 @@ const MIRROR_TYPE: Record<string, string> = {
   stairs_down: 'stairs_up',
 };
 
-// Subfields of an EXISTING room that may be mutated (invariant 5).
-const MUTABLE_ROOM_FIELDS = new Set(['contents', 'visited', 'effects']);
+// Subfields of an EXISTING room that may be mutated (invariant 5). `occupants` joins the set
+// because mutability is the point of the structure (disposition/wounds/stock/notes shift) — the
+// old-value check on `set` is the honesty mechanism, and rewind is indifferent (whole-tree snaps).
+const MUTABLE_ROOM_FIELDS = new Set(['contents', 'visited', 'effects', 'occupants']);
 
 interface Reciprocal {
   path: string[];
-  value: Record<string, unknown>;
+  value: unknown; // an exit object (create) or a bare room-id string (link an existing stub's `to`)
+}
+interface DepthStamp {
+  path: string[];
+  value: number;
 }
 interface Guard {
   allowed: boolean;
   reason?: string;
   reciprocal?: Reciprocal;
+  depthStamp?: DepthStamp;
 }
 
 interface Ctx {
@@ -104,20 +120,69 @@ const reasonSuffix = (cmd: Command) => (cmd.reason ? ` (${cmd.reason})` : '');
 
 // ---------- invariant guards ----------
 
-function computeReciprocal(d: Dungeon, roomId: string, dir: string, value: unknown): Reciprocal | undefined {
-  if (!_.isPlainObject(value)) return undefined;
+/**
+ * The reciprocal edge for a discovered/added exit (invariant 1). Three cases:
+ *  - the target has NO opposite exit yet → create the full mirrored edge;
+ *  - the target HAS an opposite exit that is an unlinked STUB (`to:null`) → link just its `to`
+ *    (the model authored a back-way stub and left the destination for us — the case that silently
+ *    HALF-linked the graph before this fix: R04 had a `west` stub, so the old "skip if opp exists"
+ *    guard never wrote the back-link);
+ *  - the target's opposite already points somewhere → leave it (topology lock, never clobber).
+ * `undefined` when there is nothing to write (non-cardinal dir, or target not created yet).
+ */
+function reciprocalFor(
+  d: Dungeon,
+  roomId: string,
+  dir: string,
+  newTo: string | undefined,
+  exitType: string | undefined,
+  exitState: unknown,
+): Reciprocal | undefined {
+  if (!newTo) return undefined;
   const opp = OPPOSITE[String(dir).toLowerCase()];
   if (!opp) return undefined; // non-cardinal direction: no automatic reciprocal
-  const v = value as Record<string, unknown>;
-  const target = v.to;
-  if (typeof target !== 'string') return undefined;
-  if (!_.has(d, ['rooms', target])) return undefined; // target room not discovered yet — skip
-  if (_.has(d, ['rooms', target, 'exits', opp])) return undefined; // already linked — don't overwrite
-  const type = v.type as string;
-  return {
-    path: ['rooms', target, 'exits', opp],
-    value: { to: roomId, type: MIRROR_TYPE[type] ?? type, state: v.state ?? 'open' },
-  };
+  if (!_.has(d, ['rooms', newTo])) return undefined; // target room not discovered yet — skip
+  const oppExit = _.get(d, ['rooms', newTo, 'exits', opp]) as Record<string, unknown> | undefined;
+  if (oppExit === undefined) {
+    return {
+      path: ['rooms', newTo, 'exits', opp],
+      value: { to: roomId, type: MIRROR_TYPE[String(exitType)] ?? exitType, state: exitState ?? 'open' },
+    };
+  }
+  if (oppExit.to == null) {
+    // Link the existing unlinked stub without clobbering its authored type/state.
+    return { path: ['rooms', newTo, 'exits', opp, 'to'], value: roomId };
+  }
+  return undefined; // already linked — topology lock
+}
+
+/**
+ * The depth the freshly-discovered room `newTo` should sit on, derived from the SOURCE room and
+ * the exit's interior WIRING (occupants layer / M6 §spec B1): a `spatial` link stays on the same
+ * floor; a `vertical` link steps one floor (`up` in the fiction → −1, else +1); a `portal` crosses
+ * arbitrary depths so we don't infer. Clamped to ≥1 (the schema floor). `undefined` = nothing to
+ * stamp (no target, portal, unknown source depth, or the target is already correct). The SCRIPT
+ * owns depth — the model tracks `meta.depth` but forgets per-room depth, and a room made by a
+ * partial `_.assign` otherwise defaults to 1 and drops off the wrong floor of the automap.
+ */
+function computeDepthStamp(
+  d: Dungeon,
+  sourceRoomId: string,
+  exit: Record<string, unknown> | undefined,
+  newTo: string | undefined,
+): DepthStamp | undefined {
+  if (!newTo || !_.has(d, ['rooms', newTo])) return undefined;
+  const category = (exit?.category as string) ?? 'spatial';
+  if (category === 'portal') return undefined;
+  const srcDepth = _.get(d, ['rooms', sourceRoomId, 'depth']);
+  if (typeof srcDepth !== 'number') return undefined;
+  let value = srcDepth;
+  if (category === 'vertical') {
+    const up = /up/.test(String(exit?.type ?? '')); // same fiction signal the automap uses (map.ts)
+    value = Math.max(1, srcDepth + (up ? -1 : 1));
+  }
+  if (_.get(d, ['rooms', newTo, 'depth']) === value) return undefined; // already correct — no-op
+  return { path: ['rooms', newTo, 'depth'], value };
 }
 
 function guardExits(d: Dungeon, seg: string[], value: unknown, op: 'write' | 'unset'): Guard {
@@ -132,7 +197,13 @@ function guardExits(d: Dungeon, seg: string[], value: unknown, op: 'write' | 'un
     if (dirExists) {
       return { allowed: false, reason: `exit '${dir}' already exists; cannot redirect/replace (topology lock)` };
     }
-    return { allowed: true, reciprocal: computeReciprocal(d, roomId, dir, value) };
+    const v = _.isPlainObject(value) ? (value as Record<string, unknown>) : {};
+    const to = typeof v.to === 'string' ? v.to : undefined;
+    return {
+      allowed: true,
+      reciprocal: reciprocalFor(d, roomId, dir, to, v.type as string | undefined, v.state),
+      depthStamp: computeDepthStamp(d, roomId, v, to),
+    };
   }
   // a subfield of the exit
   if (!dirExists) {
@@ -140,24 +211,19 @@ function guardExits(d: Dungeon, seg: string[], value: unknown, op: 'write' | 'un
   }
   if (seg[4] === 'state') return { allowed: true };
   if (seg[4] === 'to') {
-    // `to` is write-once: null → room id (DISCOVERY) is allowed and auto-writes the reciprocal;
-    // id → different-id (REDIRECT) stays topology-locked.
+    // `to` is write-once: null → room id (DISCOVERY) is allowed and auto-writes the reciprocal +
+    // stamps the target's depth; id → different-id (REDIRECT) stays topology-locked.
     const exit = _.get(d, ['rooms', roomId, 'exits', dir]) as Record<string, unknown> | undefined;
     const cur = exit?.to;
     if (cur != null) {
       return { allowed: false, reason: `exit '${dir}' already leads to ${cur}; cannot redirect (topology lock)` };
     }
     const newTo = typeof value === 'string' ? value : undefined;
-    const opp = OPPOSITE[String(dir).toLowerCase()];
-    let reciprocal: Reciprocal | undefined;
-    if (newTo && opp && _.has(d, ['rooms', newTo]) && !_.has(d, ['rooms', newTo, 'exits', opp])) {
-      const type = exit?.type as string;
-      reciprocal = {
-        path: ['rooms', newTo, 'exits', opp],
-        value: { to: roomId, type: MIRROR_TYPE[type] ?? type, state: (exit?.state as string) ?? 'open' },
-      };
-    }
-    return { allowed: true, reciprocal };
+    return {
+      allowed: true,
+      reciprocal: reciprocalFor(d, roomId, dir, newTo, exit?.type as string | undefined, exit?.state),
+      depthStamp: computeDepthStamp(d, roomId, exit, newTo),
+    };
   }
   return { allowed: false, reason: `exits.${dir}.${seg[4]} is topology-locked` };
 }
@@ -208,6 +274,13 @@ function clampForPath(d: Dungeon, seg: (string | number)[], value: unknown): unk
   if (seg[0] === 'combat' && seg[1] === 'mobs' && seg[3] === 'hp_cur') {
     const max = _.get(d, ['combat', 'mobs', seg[2], 'hp_max'], Number.POSITIVE_INFINITY) as number;
     return _.clamp(value, 0, max);
+  }
+  // Occupant hp — same rule as combat mobs, on the same field names (only when hp_max is numeric;
+  // a never-fought occupant has null bounds and passes through).
+  if (seg[0] === 'rooms' && seg[2] === 'occupants' && seg[4] === 'hp_cur') {
+    const max = _.get(d, ['rooms', seg[1], 'occupants', seg[3], 'hp_max']);
+    if (typeof max === 'number') return _.clamp(value, 0, max);
+    return value;
   }
   // Faction standing (§13 cartridges): bounded so the cartridge rules-text's threshold words
   // stay meaningful — an eager model +1'ing repeatedly can't inflate regard past the scale.
@@ -264,6 +337,114 @@ function applyReciprocal(d: Dungeon, recip: Reciprocal, ctx: Ctx): void {
   ctx.log(`${recip.path.join('.')}: auto-linked -> ${fmt(recip.value)}`);
 }
 
+// Script-authoritative depth stamp on room discovery (bypasses the append-only guard, exactly like
+// applyReciprocal — the model can't write `depth`, the SCRIPT derives it from the topology).
+function applyDepthStamp(d: Dungeon, stamp: DepthStamp, ctx: Ctx): void {
+  _.set(d, stamp.path, stamp.value);
+  ctx.log(`${stamp.path.join('.')}: depth stamped -> ${stamp.value}`);
+}
+
+// ---------- occupants: lifecycle helpers (persistent agents ↔ combat mobs ↔ corpses) ----------
+
+const isCombatMobsPath = (seg: (string | number)[]): boolean =>
+  seg.length === 2 && seg[0] === 'combat' && seg[1] === 'mobs';
+const isOccupantsPath = (seg: (string | number)[]): boolean =>
+  seg.length === 3 && seg[0] === 'rooms' && seg[2] === 'occupants';
+
+/** Find an occupant by id across every room. Identity across the lifecycle is one id in two
+ *  arrays, not a mapping table — so a bare-id scan is the whole lookup. */
+function findOccupant(d: Dungeon, id: string): { roomId: string; idx: number; occ: Occupant } | null {
+  for (const [roomId, room] of Object.entries(d.rooms ?? {})) {
+    const arr = room?.occupants;
+    if (Array.isArray(arr)) {
+      const idx = arr.findIndex(o => o && o.id === id);
+      if (idx !== -1) return { roomId, idx, occ: arr[idx] };
+    }
+  }
+  return null;
+}
+
+const inCombat = (d: Dungeon, id: string): boolean =>
+  Array.isArray(d.combat?.mobs) && d.combat.mobs.some(m => m && m.id === id);
+
+type InsertDisposition =
+  | { kind: 'plain' }
+  | { kind: 'block'; reason: string }
+  | { kind: 'promote'; occ: Occupant };
+
+/**
+ * Decide what an `_.insert` into an agent array means (occupants spec §2/§3). Only two array
+ * targets are agent arrays; everything else is a plain push.
+ * - into `occupants`: the id must be GLOBALLY unique — a dup in any room's occupants or in combat
+ *   is blocked (dup ids break id-keyed addressing + lifecycle linking).
+ * - into `combat.mobs`: a dup mob id is blocked; an id that is a listed occupant in the player's
+ *   CURRENT room is PROMOTION (link it, occupant state wins); an occupant elsewhere is blocked
+ *   (the one shape where the shared-id representation would genuinely double-exist); an unknown id
+ *   is a plain ad-hoc mob (today's behavior, byte-identical).
+ */
+function occupantInsertDisposition(d: Dungeon, seg: (string | number)[], value: unknown): InsertDisposition {
+  const id = _.isObject(value) ? (value as { id?: unknown }).id : undefined;
+  if (typeof id !== 'string' || id === '') return { kind: 'plain' };
+  const occ = findOccupant(d, id);
+  if (isOccupantsPath(seg)) {
+    if (occ || inCombat(d, id)) return { kind: 'block', reason: `occupant id '${id}' already exists (duplicate)` };
+    return { kind: 'plain' };
+  }
+  if (isCombatMobsPath(seg)) {
+    if (inCombat(d, id)) return { kind: 'block', reason: `mob id '${id}' already in combat (duplicate)` };
+    if (occ) {
+      if (occ.roomId !== d.player?.location) {
+        return { kind: 'block', reason: `figure '${id}' is elsewhere (${occ.roomId}); move it to the current room first` };
+      }
+      return { kind: 'promote', occ: occ.occ };
+    }
+  }
+  return { kind: 'plain' };
+}
+
+/**
+ * PROMOTION link: the just-pushed mob adopts the occupant's authoritative state. Occupant values
+ * WIN over the model's insert — wound persistence as an anti-drift invariant (the goblin left at
+ * 3/10 re-engages at 3/10 no matter what the model re-rolled) — for hp (when non-null), name,
+ * type (when non-''), and the locked sprite (when non-null). Null occupant hp keeps the model's
+ * values (first blood defines the sheet). Overwrites are logged so a model-vs-stored mismatch is
+ * visible, never silent.
+ */
+function linkPromotion(mob: Record<string, unknown>, occ: Occupant, ctx: Ctx): void {
+  const over: string[] = [];
+  const win = (field: string, val: unknown) => {
+    if (!_.isEqual(mob[field], val)) over.push(field);
+    mob[field] = val;
+  };
+  if (occ.hp_cur !== null) win('hp_cur', occ.hp_cur);
+  if (occ.hp_max !== null) win('hp_max', occ.hp_max);
+  win('name', occ.name);
+  if (occ.type !== '') win('type', occ.type);
+  if (occ.sprite !== null) win('sprite', occ.sprite);
+  ctx.log(`${occ.id} engaged (promoted from occupants)${over.length ? ` — occupant state won, overwrote ${over.join(',')}` : ''}`);
+}
+
+/**
+ * DEMOTION write-back, folded into `remove` so the safe path is the only path: when a LINKED mob
+ * (one with a home occupant in the current room) leaves combat ALIVE, copy its wounds/status/sprite
+ * back onto the occupant BEFORE the splice — a linked mob's combat-exit can never lose the wounds.
+ * Disposition is NOT script-written (whether the talked-down thing is now neutral is adjudication).
+ * An ad-hoc mob (no home occupant) is a no-op here → the caller's plain despawn stands.
+ */
+function maybeDemote(d: Dungeon, seg: (string | number)[], mob: unknown, ctx: Ctx): void {
+  if (!isCombatMobsPath(seg) || !_.isObject(mob)) return;
+  const m = mob as { id?: unknown; hp_cur?: unknown; hp_max?: unknown; status?: unknown; sprite?: unknown };
+  if (typeof m.id !== 'string') return;
+  const occ = findOccupant(d, m.id);
+  if (!occ || occ.roomId !== d.player?.location) return; // ad-hoc, or cross-room (guarded) → leave alone
+  const o = occ.occ;
+  if (typeof m.hp_cur === 'number') o.hp_cur = m.hp_cur;
+  if (typeof m.hp_max === 'number') o.hp_max = m.hp_max;
+  if (typeof m.status === 'string') o.status = m.status;
+  if (typeof m.sprite === 'string') o.sprite = m.sprite;
+  ctx.log(`${m.id} disengaged — wounds/state written back to occupant`);
+}
+
 // ---------- per-verb appliers ----------
 
 function applySet(d: Dungeon, cmd: Command, ctx: Ctx): void {
@@ -288,6 +469,7 @@ function applySet(d: Dungeon, cmd: Command, ctx: Ctx): void {
   _.set(d, seg, finalV);
   ctx.log(`${path}: ${fmt(stored)} -> ${fmt(finalV)}${reasonSuffix(cmd)}`);
   if (guard.reciprocal) applyReciprocal(d, guard.reciprocal, ctx);
+  if (guard.depthStamp) applyDepthStamp(d, guard.depthStamp, ctx);
 }
 
 function applyAdd(d: Dungeon, cmd: Command, ctx: Ctx): void {
@@ -329,6 +511,9 @@ function applyRemove(d: Dungeon, cmd: Command, ctx: Ctx): void {
   if (idx === -1) return ctx.block(cmd, `remove: '${fmt(id)}' not present in '${path}'`);
 
   const el = target[idx];
+  // DEMOTION: removing a linked combat mob writes its wounds back onto its home occupant first
+  // (ad-hoc mobs are a no-op → plain despawn). Must read the mob before it is spliced out.
+  maybeDemote(d, seg, el, ctx);
   if (_.isObject(el) && typeof (el as { qty?: unknown }).qty === 'number') {
     const item = el as { qty: number };
     if (item.qty < count) return ctx.block(cmd, `remove: insufficient qty of '${fmt(id)}' in '${path}'`);
@@ -353,18 +538,62 @@ function applyUnset(d: Dungeon, cmd: Command, ctx: Ctx): void {
   ctx.log(`${path}: unset (was ${fmt(stored)})${reasonSuffix(cmd)}`);
 }
 
+// A brand-new room is being created when the path is exactly `rooms.<id>` and nothing lives there
+// yet. (Building onto an existing room addresses a subfield, seg.length > 2.)
+const isRoomCreation = (seg: (string | number)[], target: unknown): boolean =>
+  seg.length === 2 && seg[0] === 'rooms' && target === undefined;
+
+// Backfill schema defaults on a model-supplied object so OMITTED fields actually materialise. The
+// applier writes the model's object verbatim; without this a partial `_.assign('rooms.RNN', {...})`
+// leaves `occupants`/`depth`/`ambient_light`/`region` simply ABSENT until a persist/re-read round-
+// trips through the schema — the bug behind vanished figures (a later `_.insert` into a missing
+// `occupants` array degraded to a bare-object set) and new rooms dropping off the automap (no
+// `depth`). safeParse so a malformed field can never throw or lose the model's data (falls back to
+// the raw object, i.e. today's behaviour, and logs).
+function backfillDefaults<T>(schema: { safeParse: (v: unknown) => { success: boolean; data?: T } }, value: unknown, label: string, ctx: Ctx): unknown {
+  const r = schema.safeParse(value);
+  if (r.success) return r.data;
+  ctx.log(`[WARN] ${label}: schema backfill failed, storing raw`);
+  return value;
+}
+
 function applyAssign(d: Dungeon, cmd: Command, ctx: Ctx): void {
   const { path } = cmd;
   const seg = resolvePath(d, path);
   if (seg === null) return ctx.block(cmd, `${cmd.type}: no array item matching id/name in path '${path}'`);
-  const value = cmd.args[cmd.args.length - 1];
+  let value = cmd.args[cmd.args.length - 1];
   const guard = guardWrite(d, seg, value, 'write');
   if (!guard.allowed) return ctx.block(cmd, guard.reason!);
   const target = _.get(d, seg);
-  if (cmd.type === 'insert' && Array.isArray(target)) {
-    target.push(value);
+  if (cmd.type === 'insert') {
+    // An insert must land in an ARRAY. When the parent was created earlier in this same block
+    // WITHOUT the field (e.g. a room made by a partial `_.assign` that omitted `occupants`), the
+    // array doesn't exist yet — CREATE it rather than fall through to a bare-object `_.set`, which
+    // silently corrupts every `Array.isArray` reader (the figure-vanishing bug). A target that
+    // exists but is a non-array scalar/object is a real type error and blocks.
+    let arr = target;
+    if (arr === undefined) {
+      arr = [];
+      _.set(d, seg, arr);
+    }
+    if (!Array.isArray(arr)) return ctx.block(cmd, `insert: target '${path}' is not an array`);
+    // Occupant lifecycle: id-uniqueness (occupants) / promotion-or-locality (combat.mobs). The
+    // link runs INLINE so subsequent commands in the same block can already address the mob.
+    const disp = occupantInsertDisposition(d, seg, value);
+    if (disp.kind === 'block') return ctx.block(cmd, disp.reason);
+    // A newly-listed occupant is defaulted through its schema so a partial record (the model rarely
+    // emits hp/inventory/tags) reads back complete — parity with applyFlights' occupant creation.
+    if (isOccupantsPath(seg)) value = backfillDefaults(OccupantSchema, value, `occupant insert '${path}'`, ctx);
+    arr.push(value);
     ctx.log(`${path}: inserted ${fmt(value)}${reasonSuffix(cmd)}`);
+    if (disp.kind === 'promote') linkPromotion(arr[arr.length - 1] as Record<string, unknown>, disp.occ, ctx);
     return;
+  }
+  // Creating a room from a (usually partial) `_.assign` → backfill RoomSchema defaults so every
+  // omitted field exists from turn one (see backfillDefaults). Depth is stamped to the schema
+  // default 1 here and CORRECTED by computeDepthStamp when the discovery link is written.
+  if (isRoomCreation(seg, target) && _.isPlainObject(value)) {
+    value = backfillDefaults(RoomSchema, value, `room create '${path}'`, ctx);
   }
   if (_.isPlainObject(target) && _.isPlainObject(value)) {
     _.assign(target as object, value as object);
@@ -375,6 +604,7 @@ function applyAssign(d: Dungeon, cmd: Command, ctx: Ctx): void {
     ctx.log(`${path}: ${fmt(stored)} -> ${fmt(value)}${reasonSuffix(cmd)}`);
   }
   if (guard.reciprocal) applyReciprocal(d, guard.reciprocal, ctx);
+  if (guard.depthStamp) applyDepthStamp(d, guard.depthStamp, ctx);
 }
 
 // ---------- light economy (script-owned; the model never tracks ticks) ----------
@@ -456,8 +686,76 @@ function applyDeaths(d: Dungeon, ctx: Ctx): void {
         room.contents.push(ItemSchema.parse({ id: corpseId, name: `${mob.name} corpse`, kind: 'corpse' }));
       }
       ctx.log(`${mob.name} slain — corpse left in ${room.name ?? loc}`);
+      // Linked mob: remove its home occupant and CONSERVE its tracked goods — every item in the
+      // occupant's inventory spills onto the floor (stack-merged), visible + takeable. Monsters
+      // and most NPCs carry `[]`, so their corpses stay empty and lazy-reveal loot is unchanged.
+      const occ = findOccupant(d, mob.id);
+      if (occ && occ.roomId === loc) {
+        const goods = occ.occ.inventory;
+        if (Array.isArray(goods) && goods.length > 0) {
+          for (const g of goods) {
+            if (isStackable(g)) mergeOrPush(room.contents, g as Item, (g as Item).qty ?? 1);
+            else room.contents.push(_.cloneDeep(g) as Item); // a light source moves intact
+          }
+          ctx.log(`${mob.name}'s goods spill into ${room.name ?? loc}`);
+        }
+        d.rooms[occ.roomId].occupants.splice(occ.idx, 1);
+      }
     } else {
       ctx.log(`${mob.name} slain (no current room to leave a corpse in)`);
+    }
+  }
+}
+
+/**
+ * Script-owned FLIGHT resolution (mirrors applyDeaths): any AD-HOC combat mob the model marked
+ * `status:'fled'` becomes a fresh hostile occupant latent in the player's current room, then leaves
+ * combat — the latent-threat case the occupants layer exists for. A plain `_.remove` on an ad-hoc
+ * mob stays a true despawn; ONLY the fled-mark persists it. When the room ALREADY holds this
+ * occupant (a mob PROMOTED from here, now fleeing rather than being `remove`d) it is not duplicated —
+ * instead its wounds/status/sprite are written BACK onto the home occupant, the same persistence the
+ * demotion path gives. Where it goes is v1-simple (here); relocating it deeper is a model `_.move`.
+ */
+function applyFlights(d: Dungeon, ctx: Ctx): void {
+  const mobs = d.combat?.mobs;
+  if (!Array.isArray(mobs) || mobs.length === 0) return;
+  const loc = d.player?.location;
+  const room = loc ? d.rooms?.[loc] : undefined;
+  for (let i = mobs.length - 1; i >= 0; i--) {
+    const mob = mobs[i];
+    if (!mob || mob.status !== 'fled') continue;
+    mobs.splice(i, 1);
+    if (room && Array.isArray(room.occupants)) {
+      const existing = room.occupants.find(o => o && o.id === mob.id);
+      if (existing) {
+        // A LINKED mob (promoted from THIS room) that fled instead of being `remove`d: write its
+        // combat state BACK onto the home occupant, so the wound survives no matter whether the
+        // model demotes via `remove` or just marks `status:'fled'` (the natural emission). Same
+        // anti-drift persistence the demotion path gives (maybeDemote); disposition stays
+        // model-owned (mercy/talk-down is adjudication, not the script's call).
+        if (typeof mob.hp_cur === 'number') existing.hp_cur = mob.hp_cur;
+        if (typeof mob.hp_max === 'number') existing.hp_max = mob.hp_max;
+        if (typeof mob.sprite === 'string') existing.sprite = mob.sprite;
+        existing.status = 'fled here';
+        ctx.log(`${mob.name} fled — home occupant kept, wounds carried (lurking in ${room.name ?? loc})`);
+      } else {
+        room.occupants.push(
+          OccupantSchema.parse({
+            id: mob.id,
+            name: mob.name,
+            role: 'monster',
+            disposition: 'hostile',
+            type: mob.type ?? '',
+            hp_cur: mob.hp_cur ?? null,
+            hp_max: mob.hp_max ?? null,
+            status: 'fled here',
+            sprite: mob.sprite ?? null,
+          }),
+        );
+        ctx.log(`${mob.name} fled — now lurking in ${room.name ?? loc}`);
+      }
+    } else {
+      ctx.log(`${mob.name} fled (no current room to lurk in)`);
     }
   }
 }
@@ -532,9 +830,12 @@ function applyMove(d: Dungeon, cmd: Command, ctx: Ctx): void {
 
   // WHOLE move: relocate the actual object intact (a lit torch keeps its live fuel).
   parent.splice(lastIdx, 1);
+  // A dropped/stashed ITEM isn't in a wield/wear slot — but only reset keys the object already
+  // HAS, so relocating an occupant (which has no equipped/worn) grafts no junk keys (spec §3.5).
   if (_.isObject(item)) {
-    (item as Item).equipped = false; // a dropped/stashed object isn't in a wield/wear slot
-    (item as Item).worn = false;
+    const obj = item as Record<string, unknown>;
+    if ('equipped' in obj) obj.equipped = false;
+    if ('worn' in obj) obj.worn = false;
   }
   // Merge a whole stackable move into an existing same-id stack at the destination (no dup ids).
   if (stackable) {
@@ -640,7 +941,12 @@ export function applyCommands(input: Dungeon, commands: Command[], opts: ApplyOp
 
   // Script-owned death resolution: turn any mob the model marked `status:'dead'` into a corpse
   // in the current room and drop it from combat. Runs after the model's mutations, before light.
+  // Deaths BEFORE flights so the two markers can't both fire on one mob (dead is processed first).
   applyDeaths(d, ctx);
+
+  // Script-owned flight resolution: turn any ad-hoc mob marked `status:'fled'` into a latent
+  // hostile occupant in the current room and drop it from combat. Right after deaths, before light.
+  applyFlights(d, ctx);
 
   // Script-owned light economy: burn lit sources by however many turns passed this update,
   // then re-derive the authoritative `light` block. Runs once, after the model's mutations.

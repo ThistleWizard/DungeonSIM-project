@@ -373,6 +373,44 @@ the TTRPG depth layer (§13).
   Deferred: swipe-down dismissal, drawer map zoom, Spells tab (waits for `class-cartridges`),
   default-ON on phones, native-input DOS skin, retiring `bootstrapDisplay`'s (now moot) narrow mode.
 
+- **Room occupants (branch `occupants`; spec'd in `DungeonState-occupants-spec.md`) — BUILT
+  test-first, full suite green (284 tests) + typecheck clean, awaiting ST live-verify
+  (`HANDOVER-occupants-livetest.md`).** The persistent-agents layer: rooms gain `occupants[]` —
+  NPCs, merchants, latent/fled monsters that outlive the encounter. Its OWN array, never overloaded
+  onto `contents` (agents have a stance, can fight, can own things; `contents` is inert objects).
+  `OccupantSchema` (schema.ts): globally-unique `id` SHARED across the lifecycle, `role`
+  (monster/npc/merchant — no "questgiver", §16), `disposition` enum + a `faction` pointer to the
+  existing root standing (personal stance on the instance, tribal stance at the root — no double
+  home), nullable hp named to match `CombatMobSchema`, tracked `inventory` (ItemSchema[]), M7
+  `tags`+`sprite`, `notes`. **Engagement is DERIVED** (an occupant is engaged iff its id is in
+  `combat.mobs` — no `engaged` flag, no desync surface, rewind-correct for free); the occupant
+  record STAYS in the room while engaged and every renderer filters engaged ones out (no id renders
+  twice). **Lifecycle** (applier.ts, mirroring/extending `applyDeaths`): *promotion* — a
+  `combat.mobs` insert reusing an occupant id links inline, occupant state WINS over the model's
+  re-roll (wound/name/type/sprite persistence, overwrites logged); *demotion* — folded into
+  `remove`, wounds written back before the splice (the safe path is the only path); *flight* — new
+  `applyFlights` pass turns an ad-hoc mob marked `status:'fled'` into a latent hostile occupant
+  here; *death* — `applyDeaths` extended to remove the home occupant and spill its tracked goods
+  into `contents` (conservation; monsters carry `[]` so lazy-reveal loot is unchanged). Four guards
+  (§3): `occupants` joins `MUTABLE_ROOM_FIELDS`; occupant-id uniqueness on insert; promotion
+  locality (a mob insert for an occupant in ANOTHER room is blocked — the one genuinely
+  double-existing shape); occupant hp clamp; `move`'s equip-reset guarded to keys the object HAS
+  (so relocating a figure grafts no junk). Pass order: model cmds → deaths → **flights** → light →
+  skillranks. **Shops = the `move` verb** (two relocations; gold is already an item stack; prices
+  model-adjudicated; no currency/price-table engine). **Renderers** (`src/occupants.ts`, pure):
+  `renderPresence` (model-facing `Present:` line in `[CURRENT STATE]`, ids-first, stock + faction
+  label inline, NOT lit-gated) + `renderFigures` (player-facing `Figures:` footer line, lit-gated
+  by footer.ts like contents, non-engaged only); both filter engaged via derived `isEngaged`.
+  `resolveSprites` (sprites.ts) extended to lock a sprite onto each occupant (own tags → bestiary
+  via `type` → generic/null), so one goblin keeps one face across its occupant→mob→occupant life;
+  runtime picks this up for free (already calls resolveSprites). Map hover (map.ts) names figures
+  for visited rooms. Preset (rule 4 mutable list, rule 6 promotion+flight, new **rule 9** figures +
+  trade + §16 tone). Untouched: parser, store, runtime, rewind, display/cabinet/mobile,
+  cartridges/library. Deferred: occupant portraits in viewport/panels (M7 lock persisted, pure
+  rendering later — decide with the shell), map-hover engaged filter, hearing-in-the-dark,
+  wandering/schedules, the `{kind:'occupant'}` goal observable (goals v2). NEXT downstream:
+  fast-travel (hazard scan reads `occupants[]`), then goals.
+
 ### The roadmap branches (kept isolated for clean playtest bug-attribution)
 Three in-flight branches off `m8-display`, each a distinct concern so a bug surfaces against one
 change-set: **`m8-display`** (PR #1) = deterministic — footer fix + M8 panel + items/light engine;

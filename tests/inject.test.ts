@@ -64,4 +64,27 @@ describe('formatStateBlock (§6 thin injection)', () => {
     expect(block).toContain('[CURRENT STATE');
     expect(block).toContain('Carrying: nothing');
   });
+
+  it('renders a Present: line for non-engaged occupants and omits engaged ones', () => {
+    const d = DungeonSchema.parse({
+      player: { location: 'R02', hp: { cur: 10, max: 10 }, defense: 10 },
+      factions: { deep_dwarves: 2 },
+      rooms: {
+        R02: {
+          id: 'R02',
+          name: 'Forge',
+          occupants: [
+            { id: 'korag_smith', name: 'Korag', role: 'merchant', disposition: 'friendly', faction: 'deep_dwarves' },
+            { id: 'goblin_03', name: 'scarred goblin', role: 'monster', disposition: 'hostile', hp_cur: 3, hp_max: 10 },
+          ],
+        },
+      },
+      combat: { active: true, mobs: [{ id: 'goblin_03', type: 'goblin', name: 'scarred goblin', hp_cur: 3, hp_max: 10 }] },
+    });
+    const block = formatStateBlock(d);
+    expect(block).toContain('Present: korag_smith "Korag" (merchant, friendly; deep_dwarves +2 (tolerated))');
+    // engaged goblin is under Combat:, not Present:
+    expect(block).toMatch(/Combat:[\s\S]*goblin_03/);
+    expect(block).not.toMatch(/Present:[^\n]*goblin_03/);
+  });
 });

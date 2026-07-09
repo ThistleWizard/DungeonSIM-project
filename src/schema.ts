@@ -111,6 +111,31 @@ export const RoomEffectSchema = z.object({
   ticks: z.number().int().nullable(),
 });
 
+// A persistent AGENT living in a room — an NPC, a merchant, a latent/fled monster. Distinct
+// from `contents` (inert floor OBJECTS) because an agent has a stance toward the player, can
+// enter combat, and can own things; folding it into `contents` would poison every inert-object
+// consumer (light scan, stack merge, corpse pass, `Here:`) with agent branches. See occupants
+// spec §1. The `id` is GLOBALLY unique and SHARED across the lifecycle: the same string names
+// the agent as an occupant, as a `combat.mobs` entry while engaged (engagement is DERIVED — id
+// present in both arrays), and (suffixed `_corpse`) as a body. hp is nullable (null = never
+// fought, unset until it matters) and named to match CombatMobSchema so promote/demote is a
+// field-copy. Additive + defaulted: old saves read back rooms with `occupants: []`.
+export const OccupantSchema = z.object({
+  id: z.string(), // globally-unique instance id, e.g. "korag_smith", "goblin_03"
+  name: z.string(),
+  role: z.enum(['monster', 'npc', 'merchant']).default('npc'), // 'merchant' = trade grammar applies
+  disposition: z.enum(['hostile', 'neutral', 'friendly']).default('neutral'), // personal stance
+  type: z.string().default(''), // bestiary key when one applies ('' = none; NPCs usually none)
+  faction: z.string().default(''), // root `factions` key ('' = unaffiliated) — tribal stance bridge
+  hp_cur: z.number().int().nullable().default(null), // null = never mattered yet
+  hp_max: z.number().int().nullable().default(null),
+  status: z.string().default(''), // 'wounded', 'sleeping', 'fled here', ...
+  inventory: z.array(ItemSchema).default([]), // TRACKED goods (merchant stock, carried keys)
+  tags: z.array(z.string()).default([]), // M7 sprite vocab (falls back to bestiary tags via `type`)
+  sprite: z.string().nullable().default(null), // locked sprite ref — carried across the lifecycle
+  notes: z.string().default(''), // one-line adjudication memory ('owes you a favor')
+});
+
 export const RoomSchema = z.object({
   id: z.string(), // "R03" — immutable once created
   name: z.string(),
@@ -136,6 +161,11 @@ export const RoomSchema = z.object({
   // deliberately NOT in the mutable-room-fields whitelist, so append-only discipline holds.
   // '' (default) = no region; existing saved rooms read back unstamped.
   region: z.string().default(''),
+
+  // Persistent AGENTS in this room (NPCs, merchants, latent/fled monsters) — see OccupantSchema.
+  // Its OWN array, never overloaded onto `contents`. Mutable (disposition/wounds/stock/notes
+  // shift), joins MUTABLE_ROOM_FIELDS in the applier. Additive + defaulted: old saves read `[]`.
+  occupants: z.array(OccupantSchema).default([]),
 
   effects: z.array(RoomEffectSchema).default([]),
   visited: z.boolean().default(true),
@@ -270,6 +300,7 @@ export type Item = z.infer<typeof ItemSchema>;
 export type InventoryItem = Item;
 export type Spell = z.infer<typeof SpellSchema>;
 export type CombatMob = z.infer<typeof CombatMobSchema>;
+export type Occupant = z.infer<typeof OccupantSchema>;
 
 /**
  * The single chat-scope key everything is namespaced under, so DungeonState
