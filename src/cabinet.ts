@@ -25,6 +25,7 @@
  *   - `[data-map-zoom="in|out|fit"]` / `[data-map-depth]` — map controls (re-render with
  *     new opts; zoom also live-applies via the `--ds-map-zoom` CSS var on the wrap).
  */
+import { tavernButtonHost, type ButtonHost } from './buttons.js';
 import { injectStyleOnce, renderViewport, type DisplayHandle } from './display.js';
 import type { ShellWish } from './mobile.js'; // type-only: no runtime cycle (mobile.ts imports our breakpoint)
 import { renderMap } from './map.js';
@@ -262,6 +263,7 @@ export function bootstrapCabinet(
   warn?: (m: string) => void,
   display?: DisplayHandle,
   wish?: ShellWish,
+  buttons?: ButtonHost,
 ): CabinetHandle | undefined {
   const g = globalThis as any;
   const win: Window | undefined = g.parent;
@@ -464,10 +466,9 @@ export function bootstrapCabinet(
 
   win.addEventListener('resize', reconcile); // desktop-only: drop out below the breakpoint
 
-  // ---- controls: input-bar script button (appended, so Display's survives) + /cabinet ----
+  // ---- controls: platform button (TH: appended, so Display's survives) + /cabinet ----
   try {
-    g.appendInexistentScriptButtons?.([{ name: 'Cabinet', visible: true }]);
-    g.eventOnButton?.('Cabinet', toggle);
+    (buttons ?? tavernButtonHost(g, 'append'))?.register('Cabinet', toggle);
   } catch (err) {
     warn?.(`[DungeonState] could not register Cabinet button: ${err}`);
   }

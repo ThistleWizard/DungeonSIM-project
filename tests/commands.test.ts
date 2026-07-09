@@ -78,7 +78,7 @@ describe('/map command (M6 §C)', () => {
 });
 
 describe('registerAllCommands (M8 prep)', () => {
-  it('registers /map, /character and /inventory, each rendering from stored state', () => {
+  it('registers /map, /character, /inventory and /dungeon-debug, each rendering from stored state', () => {
     const dungeon = DungeonSchema.parse({
       player: { name: 'Bramble', class: 'Cleric', location: 'R01' },
       rooms: { R01: { id: 'R01', name: 'Entry', depth: 1, exits: {} } },
@@ -93,7 +93,7 @@ describe('registerAllCommands (M8 prep)', () => {
       registerCommand: spec => handlers.set(spec.name, spec.callback),
     });
 
-    expect([...handlers.keys()].sort()).toEqual(['character', 'inventory', 'map']);
+    expect([...handlers.keys()].sort()).toEqual(['character', 'dungeon-debug', 'inventory', 'map']);
 
     handlers.get('character')!();
     expect(display.mock.calls.at(-1)).toMatchObject([expect.stringContaining('Bramble'), 'Character']);
@@ -103,5 +103,13 @@ describe('registerAllCommands (M8 prep)', () => {
 
     handlers.get('map')!();
     expect(display.mock.calls.at(-1)).toMatchObject([expect.stringContaining('<svg '), 'Automap']);
+
+    // /dungeon-debug dumps escaped JSON of the tree (extension-port spec §2.4).
+    handlers.get('dungeon-debug')!();
+    const [debugHtml, debugTitle] = display.mock.calls.at(-1)!;
+    expect(debugTitle).toBe('DungeonState debug');
+    expect(debugHtml).toContain('Bramble');
+    expect(debugHtml).toContain('<pre');
+    expect(debugHtml).not.toContain('<script');
   });
 });

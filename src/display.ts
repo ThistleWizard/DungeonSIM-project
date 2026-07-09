@@ -13,6 +13,7 @@
  * that runtime.ts registers via `onRefresh`, which fires wherever state changes — so the
  * panel can never disagree with the chat (the §14 M5 dependency, satisfied for free).
  */
+import { tavernButtonHost, type ButtonHost } from './buttons.js';
 import { renderMap } from './map.js';
 import { renderInventory, renderSheet } from './sheet.js';
 import { type Dungeon } from './schema.js';
@@ -198,19 +199,18 @@ export function bootstrapDisplay(
   store: VariableStore,
   pack: SpritePack = DEFAULT_PACK,
   warn?: (m: string) => void,
+  buttons?: ButtonHost,
 ): DisplayHandle | undefined {
   const g = globalThis as any;
   const parentDoc: Document | undefined = g.parent?.document;
   const $ = g.$ ?? g.jQuery;
-  const replaceScriptButtons = g.replaceScriptButtons;
-  const eventOnButton = g.eventOnButton;
-  if (
-    !parentDoc ||
-    typeof $ !== 'function' ||
-    typeof replaceScriptButtons !== 'function' ||
-    typeof eventOnButton !== 'function'
-  ) {
-    return undefined; // not inside Tavern Helper
+  // The platform's button surface: injected by the extension platform, or built from
+  // the TH script-button globals exactly as before (replace-first = the historical
+  // "clear stale buttons, then Cabinet/Mobile append" order). Missing both means we're
+  // not inside a supported host — the historical "not inside Tavern Helper" signal.
+  const host = buttons ?? tavernButtonHost(g, 'replace-first');
+  if (!parentDoc || typeof $ !== 'function' || !host) {
+    return undefined; // not inside a SillyTavern host
   }
 
   let activeTab: TabId = DEFAULT_TAB;
@@ -253,10 +253,9 @@ export function bootstrapDisplay(
     refresh();
   };
 
-  // Control widget: an input-bar script button + a /display slash command (keyboard parity).
+  // Control widget: a platform button (TH input bar / ST wand menu) + /display (keyboard parity).
   try {
-    replaceScriptButtons([{ name: 'Display', visible: true }]);
-    eventOnButton('Display', toggle);
+    host.register('Display', toggle);
   } catch (err) {
     warn?.(`[DungeonState] could not register Display button: ${err}`);
   }
