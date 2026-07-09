@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DungeonSchema, emptyDungeon } from '../src/schema.js';
+import { DungeonSchema, SCHEMA_VERSION, emptyDungeon } from '../src/schema.js';
 
 describe('DungeonSchema (M1)', () => {
   it('produces a fully-defaulted valid tree from {}', () => {
     const d = emptyDungeon();
     expect(d.meta.turn).toBe(0);
     expect(d.meta.schema_version).toBe('2.0');
+    expect(d.meta.schema_version).toBe(SCHEMA_VERSION); // emptyDungeon carries the current version (§2.3)
     expect(d.player.hp).toEqual({ cur: 10, max: 10 });
     expect(d.player.location).toBe('R01');
     expect(d.rooms).toEqual({});
