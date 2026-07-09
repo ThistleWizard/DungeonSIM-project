@@ -1,5 +1,9 @@
 node_modules/
 dist/
+# The one committed build artifact: the ST-extension bundle (manifest.json → dist/index.js).
+# SillyTavern installs extensions by cloning the repo, so the bundle must be in git.
+# Rebuild with `npm run build:extension` and commit alongside any release/merge to release.
+!dist/index.js
 *.log
 
 # Vendored reference copy of Tavern Helper (re-extractable; reference only, not our code)
