@@ -22,7 +22,19 @@ Three layers; the script in this repo is the middle one:
 3. **Tavern Helper variable store** — the canonical persisted dungeon (chat scope), with
    swipe-indexed snapshots (message scope) so state follows the timeline.
 
-## Quick start
+## Install (from a release)
+
+The quickest path — no build toolchain needed. From the
+[**Releases**](../../releases) page, download the two attached artifacts:
+
+1. `dungeonstate.js` — the bundled script; load it into Tavern Helper.
+2. `DungeonSIM-Phase2.json` — the preset; import it in SillyTavern.
+
+Then follow **[LOADING.md](./LOADING.md)** for the play/verify walkthrough. Rewind (swipe /
+regenerate / delete) is supported. Cutting a release is documented in
+**[RELEASING.md](./RELEASING.md)**.
+
+## Build from source
 
 ```bash
 npm install
@@ -30,8 +42,7 @@ npm run build:script      # → dist/dungeonstate.js  (single loadable file)
 ```
 
 Then load `dist/dungeonstate.js` into Tavern Helper and import the Phase-2 preset — see
-**[LOADING.md](./LOADING.md)** for the full play/verify walkthrough. Rewind (swipe / regenerate
-/ delete) is supported.
+**[LOADING.md](./LOADING.md)** for the full play/verify walkthrough.
 
 ## Status
 
@@ -65,6 +76,8 @@ ST globals, and it self-guards so the suite runs under plain Node.
 - **`DungeonState-Design.md`** — the spec (architecture, schema, invariants, milestones).
 - **`CLAUDE.md`** — working notes / module map / build order for contributors.
 - **`LOADING.md`** — how to build, load into Tavern Helper, and play/verify.
+- **`RELEASING.md`** — the release checklist (build, tag, attach artifacts).
+- **`PROVENANCE.md`** — the audited Tavern Helper version + the MVU-avoidance rationale.
 - `src/` — the script (schema, parser, applier, store, inject, rewind, runtime).
 - `tools/` — the esbuild bundler and the Phase-2 preset generator.
 - `JS-Slash-Runner-main/` — vendored reference copy of Tavern Helper (reference only).
